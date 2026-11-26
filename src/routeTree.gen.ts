@@ -13,9 +13,12 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CampaignsRouteImport } from './routes/campaigns'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as DiscoverRouteImport } from './routes/discover'
+import { Route as FeedRouteImport } from './routes/feed'
 import { Route as ForBusinessesRouteImport } from './routes/for-businesses'
 import { Route as ForInfluencersRouteImport } from './routes/for-influencers'
+import { Route as BusinessSlugRouteImport } from './routes/business.$slug'
 import { Route as CreatorSlugRouteImport } from './routes/creator.$slug'
+import { Route as PostPostIdRouteImport } from './routes/post.$postId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -37,6 +40,11 @@ const DiscoverRoute = DiscoverRouteImport.update({
   path: '/discover',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FeedRoute = FeedRouteImport.update({
+  id: '/feed',
+  path: '/feed',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ForBusinessesRoute = ForBusinessesRouteImport.update({
   id: '/for-businesses',
   path: '/for-businesses',
@@ -47,9 +55,19 @@ const ForInfluencersRoute = ForInfluencersRouteImport.update({
   path: '/for-influencers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BusinessSlugRoute = BusinessSlugRouteImport.update({
+  id: '/business/$slug',
+  path: '/business/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CreatorSlugRoute = CreatorSlugRouteImport.update({
   id: '/creator/$slug',
   path: '/creator/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PostPostIdRoute = PostPostIdRouteImport.update({
+  id: '/post/$postId',
+  path: '/post/$postId',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -58,18 +76,24 @@ export interface FileRoutesByFullPath {
   '/campaigns': typeof CampaignsRoute
   '/categories': typeof CategoriesRoute
   '/discover': typeof DiscoverRoute
+  '/feed': typeof FeedRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/for-influencers': typeof ForInfluencersRoute
+  '/business/$slug': typeof BusinessSlugRoute
   '/creator/$slug': typeof CreatorSlugRoute
+  '/post/$postId': typeof PostPostIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/campaigns': typeof CampaignsRoute
   '/categories': typeof CategoriesRoute
   '/discover': typeof DiscoverRoute
+  '/feed': typeof FeedRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/for-influencers': typeof ForInfluencersRoute
+  '/business/$slug': typeof BusinessSlugRoute
   '/creator/$slug': typeof CreatorSlugRoute
+  '/post/$postId': typeof PostPostIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,9 +101,12 @@ export interface FileRoutesById {
   '/campaigns': typeof CampaignsRoute
   '/categories': typeof CategoriesRoute
   '/discover': typeof DiscoverRoute
+  '/feed': typeof FeedRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/for-influencers': typeof ForInfluencersRoute
+  '/business/$slug': typeof BusinessSlugRoute
   '/creator/$slug': typeof CreatorSlugRoute
+  '/post/$postId': typeof PostPostIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -88,27 +115,36 @@ export interface FileRouteTypes {
     | '/campaigns'
     | '/categories'
     | '/discover'
+    | '/feed'
     | '/for-businesses'
     | '/for-influencers'
+    | '/business/$slug'
     | '/creator/$slug'
+    | '/post/$postId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/campaigns'
     | '/categories'
     | '/discover'
+    | '/feed'
     | '/for-businesses'
     | '/for-influencers'
+    | '/business/$slug'
     | '/creator/$slug'
+    | '/post/$postId'
   id:
     | '__root__'
     | '/'
     | '/campaigns'
     | '/categories'
     | '/discover'
+    | '/feed'
     | '/for-businesses'
     | '/for-influencers'
+    | '/business/$slug'
     | '/creator/$slug'
+    | '/post/$postId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -116,9 +152,12 @@ export interface RootRouteChildren {
   CampaignsRoute: typeof CampaignsRoute
   CategoriesRoute: typeof CategoriesRoute
   DiscoverRoute: typeof DiscoverRoute
+  FeedRoute: typeof FeedRoute
   ForBusinessesRoute: typeof ForBusinessesRoute
   ForInfluencersRoute: typeof ForInfluencersRoute
+  BusinessSlugRoute: typeof BusinessSlugRoute
   CreatorSlugRoute: typeof CreatorSlugRoute
+  PostPostIdRoute: typeof PostPostIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -151,6 +190,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DiscoverRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/feed': {
+      id: '/feed'
+      path: '/feed'
+      fullPath: '/feed'
+      preLoaderRoute: typeof FeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/for-businesses': {
       id: '/for-businesses'
       path: '/for-businesses'
@@ -165,11 +211,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ForInfluencersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/business/$slug': {
+      id: '/business/$slug'
+      path: '/business/$slug'
+      fullPath: '/business/$slug'
+      preLoaderRoute: typeof BusinessSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/creator/$slug': {
       id: '/creator/$slug'
       path: '/creator/$slug'
       fullPath: '/creator/$slug'
       preLoaderRoute: typeof CreatorSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/post/$postId': {
+      id: '/post/$postId'
+      path: '/post/$postId'
+      fullPath: '/post/$postId'
+      preLoaderRoute: typeof PostPostIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -180,9 +240,12 @@ const rootRouteChildren: RootRouteChildren = {
   CampaignsRoute: CampaignsRoute,
   CategoriesRoute: CategoriesRoute,
   DiscoverRoute: DiscoverRoute,
+  FeedRoute: FeedRoute,
   ForBusinessesRoute: ForBusinessesRoute,
   ForInfluencersRoute: ForInfluencersRoute,
+  BusinessSlugRoute: BusinessSlugRoute,
   CreatorSlugRoute: CreatorSlugRoute,
+  PostPostIdRoute: PostPostIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

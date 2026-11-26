@@ -129,6 +129,7 @@ export function Brand({ light = false }: { light?: boolean }) {
 
 const nav = [
   { label: "Discover", to: "/discover" },
+  { label: "Explore Feed", to: "/feed" },
   { label: "Categories", to: "/categories" },
   { label: "Campaigns", to: "/campaigns" },
   { label: "For Businesses", to: "/for-businesses" },

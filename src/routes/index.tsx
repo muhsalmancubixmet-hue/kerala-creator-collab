@@ -23,6 +23,8 @@ import {
   getMarketplaceCategories,
   getMarketplaceLocations,
 } from "@/services/marketplace-api";
+import { getPublicFeed, type PublicSocialPost } from "@/services/social-feed-api";
+import { FeedPostCard } from "@/components/feed-post-card";
 
 export const Route = createFileRoute("/")({
   head: () =>
@@ -38,6 +40,7 @@ function Home() {
   const [liveCampaigns, setLiveCampaigns] = useState<Campaign[]>([]);
   const [liveCategories, setLiveCategories] = useState<Category[]>([]);
   const [livePlaces, setLivePlaces] = useState<Place[]>([]);
+  const [liveFeedPosts, setLiveFeedPosts] = useState<PublicSocialPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,13 +54,15 @@ function Home() {
       getMarketplaceCampaigns(),
       getMarketplaceCategories(),
       getMarketplaceLocations(),
+      getPublicFeed({ page: 1 }).catch(() => ({ results: [] as PublicSocialPost[] })),
     ])
-      .then(([creatorsRes, campaignsRes, categoriesRes, placesRes]) => {
+      .then(([creatorsRes, campaignsRes, categoriesRes, placesRes, feedRes]) => {
         if (!active) return;
         setLiveCreators(creatorsRes || []);
         setLiveCampaigns(campaignsRes || []);
         setLiveCategories(categoriesRes || []);
         setLivePlaces(placesRes || []);
+        setLiveFeedPosts(feedRes?.results || []);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -260,6 +265,27 @@ function Home() {
             {liveCampaigns.slice(0, 3).map((c) => (
               <CampaignCard key={c.id} campaign={c} />
             ))}
+          </div>
+        )}
+        {liveFeedPosts.length > 0 && (
+          <div className="mt-16">
+            <SectionHeading
+              eyebrow="Creator x Brand Collabs"
+              title="Latest showcase reels & posts"
+              copy="Fresh brand collaborations and creator reels from across Kerala."
+              action={
+                <Button variant="outline" asChild>
+                  <Link to="/feed">
+                    Explore full feed <ArrowRight />
+                  </Link>
+                </Button>
+              }
+            />
+            <div className="grid gap-5 md:grid-cols-3">
+              {liveFeedPosts.slice(0, 3).map((post) => (
+                <FeedPostCard key={post.id} post={post} />
+              ))}
+            </div>
           </div>
         )}
       </section>

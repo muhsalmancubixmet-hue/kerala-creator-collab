@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Bookmark, Film, ImageIcon, Search, Sparkles, TrendingUp, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { FeedPostCard } from "@/components/feed-post-card";
+import { Layout, SectionHeading, pageMeta } from "@/components/marketplace";
+import {
+  getPublicFeed,
+  getSessionSavedPosts,
+  type PublicSocialPost,
+} from "@/services/social-feed-api";
+
+export const Route = createFileRoute("/feed")({
+  head: () =>
+    pageMeta(
+      "Explore Feed & Collab Reels — Influencers.com",
+      "Watch Creator reels, brand collaborations, and curated creative campaigns across Kerala & worldwide.",
+    ),
+  component: ExploreFeedPage,
+});
+
+function ExploreFeedPage() {
+  const [filter, setFilter] = useState<"ALL" | "REEL" | "IMAGE" | "COLLAB" | "SAVED">("ALL");
+  const [sort, setSort] = useState<"recent" | "trending">("recent");
+  const [search, setSearch] = useState("");
+  const [posts, setPosts] = useState<PublicSocialPost[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const loadFeed = useCallback(
+    async (targetPage: number, append: boolean) => {
+      if (filter === "SAVED") {
+        setPosts(getSessionSavedPosts());
+        setHasNext(false);
+        setLoading(false);
+        return;
+      }
+
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+
+      try {
+        const res = await getPublicFeed({
+          ...(filter === "REEL" ? { type: "REEL" } : {}),
+          ...(filter === "IMAGE" ? { type: "IMAGE" } : {}),
+          ...(filter === "COLLAB" ? { collab_only: true } : {}),
+          ...(search.trim() ? { q: search.trim() } : {}),
+          sort,
+          page: targetPage,
+        });
+        setPosts((prev) => (append ? [...prev, ...(res.results || [])] : res.results || []));
+        setHasNext(Boolean(res.next));
+        setPage(targetPage);
+      } catch {
+        if (!append) setPosts([]);
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [filter, sort, search],
+  );
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadFeed(1, false);
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [loadFeed]);
+
+  return (
+    <Layout>
+      <section className="page-shell py-10">
+        <div className="flex flex-col gap-5 border-b border-border pb-6 lg:flex-row lg:items-end lg:justify-between">
+          <SectionHeading
+            eyebrow="Creator x Brand Showcase"
+            title="Explore Feed & Reels"
+            copy="Live videos, campaign visuals, and verified Creator × Business collaborations."
+          />
+
+          <div className="flex w-full max-w-sm items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search @handle, brand, hashtag..."
+                className="pl-9"
+              />
+            </div>
+            <Button
+              variant={sort === "trending" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSort((s) => (s === "trending" ? "recent" : "trending"))}
+            >
+              <TrendingUp className="size-4" />
+              {sort === "trending" ? "Trending" : "Recent"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={filter === "ALL" ? "default" : "outline"}
+            onClick={() => setFilter("ALL")}
+          >
+            <Sparkles className="size-4" /> All Posts
+          </Button>
+          <Button
+            size="sm"
+            variant={filter === "COLLAB" ? "default" : "outline"}
+            onClick={() => setFilter("COLLAB")}
+          >
+            <Users className="size-4" /> Creator × Brand Collabs
+          </Button>
+          <Button
+            size="sm"
+            variant={filter === "REEL" ? "default" : "outline"}
+            onClick={() => setFilter("REEL")}
+          >
+            <Film className="size-4" /> Reels & Videos
+          </Button>
+          <Button
+            size="sm"
+            variant={filter === "IMAGE" ? "default" : "outline"}
+            onClick={() => setFilter("IMAGE")}
+          >
+            <ImageIcon className="size-4" /> Photos
+          </Button>
+          <Button
+            size="sm"
+            variant={filter === "SAVED" ? "default" : "outline"}
+            onClick={() => setFilter("SAVED")}
+          >
+            <Bookmark className="size-4" /> Saved
+          </Button>
+        </div>
+
+        <div className="mt-7">
+          {loading ? (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div key={i} className="h-[460px] animate-pulse rounded-xl bg-muted" />
+              ))}
+            </div>
+          ) : posts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-12 text-center">
+              <Sparkles className="mx-auto size-8 text-brand" />
+              <h3 className="mt-3 font-display text-xl font-bold">No showcase posts found</h3>
+              <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+                {filter === "SAVED"
+                  ? "Tap Save on any Reel or Collab Post to bookmark it here for this session."
+                  : "Creators and Brands publishing from Creator Hub (8080) or Business Suite (8083) appear here instantly."}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {posts.map((post) => (
+                  <FeedPostCard
+                    key={post.id}
+                    post={post}
+                    onSaveChanged={() => {
+                      if (filter === "SAVED") setPosts(getSessionSavedPosts());
+                    }}
+                  />
+                ))}
+              </div>
+              {hasNext && (
+                <div className="mt-8 text-center">
+                  <Button
+                    variant="outline"
+                    disabled={loadingMore}
+                    onClick={() => void loadFeed(page + 1, true)}
+                  >
+                    {loadingMore ? "Loading more..." : "Load More Posts"}
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+    </Layout>
+  );
+}

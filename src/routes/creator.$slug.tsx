@@ -37,6 +37,8 @@ import {
   getMarketplaceCreators,
   requestCreatorMediaKit,
 } from "@/services/marketplace-api";
+import { getPublicCreatorPosts, type PublicSocialPost } from "@/services/social-feed-api";
+import { FeedPostCard } from "@/components/feed-post-card";
 import { CollaborationDialog } from "@/components/collaboration-dialog";
 import {
   Dialog,
@@ -87,6 +89,7 @@ function Profile() {
   const [selectedService, setSelectedService] = useState<string | undefined>();
   const [selectedPrice, setSelectedPrice] = useState<number | null | undefined>();
   const [similar, setSimilar] = useState<Creator[]>([]);
+  const [socialPosts, setSocialPosts] = useState<PublicSocialPost[]>([]);
   const [saved, setSaved] = useState(() => getSavedCreators().some((x) => x.slug === c.slug));
 
   useEffect(() => {
@@ -132,6 +135,13 @@ function Profile() {
         setSimilar(res.filter((x) => x.slug !== c.slug).slice(0, 3));
       }
     });
+    getPublicCreatorPosts(c.slug)
+      .then((res) => {
+        if (active) setSocialPosts(res.results || []);
+      })
+      .catch(() => {
+        if (active) setSocialPosts([]);
+      });
     return () => {
       active = false;
     };
@@ -296,6 +306,20 @@ function Profile() {
       </section>
 
       <section className="page-shell py-16">
+        {socialPosts.length > 0 && (
+          <div className="mb-16">
+            <SectionHeading
+              eyebrow="Creator x Brand Showcase"
+              title="Reels, Posts & Collaborations"
+              copy="Live videos, campaign visuals, and accepted brand collabs."
+            />
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {socialPosts.map((post) => (
+                <FeedPostCard key={post.id} post={post} />
+              ))}
+            </div>
+          </div>
+        )}
         <SectionHeading
           eyebrow="Selected work"
           title="Portfolio"

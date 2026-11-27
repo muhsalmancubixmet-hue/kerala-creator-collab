@@ -246,29 +246,31 @@ export function Navbar() {
   const [open, setOpen] = useState(false);
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
-      <div className="page-shell grid h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <Brand />
-        <nav className="hidden min-w-0 justify-center gap-1 lg:flex">
+      <div className="page-shell flex h-18 items-center justify-between gap-3">
+        <div className="shrink-0">
+          <Brand />
+        </div>
+        <nav className="hidden min-w-0 items-center justify-center gap-0.5 lg:flex xl:gap-1">
           {nav.map((x) => (
             <Link
               key={x.to}
               to={x.to}
               activeProps={{ className: "bg-secondary text-foreground" }}
-              className="rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+              className="whitespace-nowrap rounded-full px-2.5 py-2 text-[13px] font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground xl:px-3.5 xl:text-sm"
             >
               {x.label}
             </Link>
           ))}
         </nav>
-        <div className="hidden items-center gap-2 lg:flex">
+        <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-2">
           <SavedCreatorsDrawer />
-          <Button variant="ghost" asChild>
+          <Button variant="ghost" size="sm" className="whitespace-nowrap" asChild>
             <a href={`${CREATOR_HUB_URL}/login`}>Log in</a>
           </Button>
-          <Button variant="outline" asChild>
+          <Button variant="outline" size="sm" className="whitespace-nowrap" asChild>
             <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
           </Button>
-          <Button asChild>
+          <Button size="sm" className="whitespace-nowrap" asChild>
             <Link to="/for-businesses">For Business</Link>
           </Button>
         </div>

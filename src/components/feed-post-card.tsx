@@ -1,8 +1,9 @@
 /**
- * Reusable Instagram-Style Showcase Post Card (kerala-creator-collab)
- * -------------------------------------------------------------------
- * Renders Images, Multi-Slide Carousels, and Videos/Reels (auto-pauses off-screen),
- * Co-Author Headers ("Creator x Business"), Clickable @mentions, Share & Save/Bookmark.
+ * Reusable Instagram-Style Explore Tile & Showcase Post Card (kerala-creator-collab)
+ * ----------------------------------------------------------------------------------
+ * Exports:
+ *   - ExploreGridTile: Compact Instagram Explore square/portrait visual tile opening /post/:id scroll viewer.
+ *   - FeedPostCard: Rich profile card with Dual-Author Header, Carousels, Videos, External Links, Share & Save.
  * Intentionally excludes Comments & Likes per specification.
  */
 
@@ -15,12 +16,16 @@ import {
   ChevronRight,
   ExternalLink,
   Eye,
+  Layers,
+  Link2,
   MapPin,
+  Play,
   Share2,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  formatPublicTimestamp,
   isSessionPostSaved,
   toggleSessionPostSave,
   trackPublicPostMetric,
@@ -28,7 +33,7 @@ import {
   type PublicSocialPost,
 } from "@/services/social-feed-api";
 
-function actorRoute(actor: PublicActorCard): string {
+export function actorRoute(actor: PublicActorCard): string {
   if (actor.role === "BUSINESS") {
     return `/business/${encodeURIComponent(actor.handle || actor.profile_id)}`;
   }
@@ -80,6 +85,102 @@ export function RenderCaptionWithMentions({
   );
 }
 
+/**
+ * Instagram Explore-style compact visual tile for `/feed`.
+ * Clicking opens the vertical Scroll Reels/Posts viewer starting at that exact post.
+ */
+export function ExploreGridTile({
+  post,
+  feedSearchParams,
+}: {
+  post: PublicSocialPost;
+  feedSearchParams?: { filter?: string; sort?: string; q?: string };
+}) {
+  const firstSlide = post.media_items?.[0];
+  const isVideo = firstSlide?.media_type === "VIDEO";
+  const isCarousel = (post.media_items?.length || 0) > 1;
+
+  return (
+    <Link
+      to="/post/$postId"
+      params={{ postId: post.id }}
+      {...(feedSearchParams ? { search: feedSearchParams } : {})}
+      className="group relative block aspect-[4/5] overflow-hidden rounded-lg bg-ink shadow-sm"
+    >
+      {firstSlide ? (
+        isVideo ? (
+          firstSlide.thumbnail_url ? (
+            <img
+              src={firstSlide.thumbnail_url}
+              alt={post.caption || "Reel thumbnail"}
+              loading="lazy"
+              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+            />
+          ) : (
+            <video
+              src={firstSlide.media_url}
+              muted
+              playsInline
+              preload="metadata"
+              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+            />
+          )
+        ) : (
+          <img
+            src={firstSlide.media_url}
+            alt={post.caption || "Explore showcase"}
+            loading="lazy"
+            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+          />
+        )
+      ) : (
+        <div className="grid h-full place-items-center text-xs text-white/60">No media</div>
+      )}
+
+      {/* Subtle gradient bottom for readability */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
+
+      {/* Top badges: Collab pill & Video/Carousel icon */}
+      <div className="absolute inset-x-2.5 top-2.5 flex items-center justify-between gap-1">
+        <div>
+          {post.accepted_collaborators?.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-brand/95 px-2 py-0.5 text-[10px] font-bold text-white shadow">
+              <Sparkles className="size-2.5" /> COLLAB
+            </span>
+          )}
+        </div>
+        <div className="grid size-7 place-items-center rounded-full bg-black/55 text-white backdrop-blur-xs">
+          {isVideo ? <Play className="size-3.5 fill-current" /> : isCarousel ? <Layers className="size-3.5" /> : null}
+        </div>
+      </div>
+
+      {/* Bottom Compact Attribution & Hover Stats */}
+      <div className="absolute inset-x-0 bottom-0 p-2.5 text-white">
+        <p className="truncate text-xs font-bold leading-tight drop-shadow">
+          @{post.author.handle || post.author.display_name}
+          {post.accepted_collaborators?.length > 0 && (
+            <span className="text-brand-soft">
+              {" "}
+              × @{post.accepted_collaborators[0]?.handle || post.accepted_collaborators[0]?.display_name}
+            </span>
+          )}
+        </p>
+        <div className="mt-1 flex items-center gap-3 text-[11px] text-white/85">
+          <span className="inline-flex items-center gap-1">
+            <Eye className="size-3" /> {post.views_count}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Share2 className="size-3" /> {post.shares_count}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Bookmark className="size-3" /> {post.saves_count}
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 export function FeedPostCard({
   post,
   onSaveChanged,
@@ -91,13 +192,13 @@ export function FeedPostCard({
   const [saved, setSaved] = useState(() => post.is_saved || isSessionPostSaved(post.id));
   const [savesCount, setSavesCount] = useState(post.saves_count);
   const [viewsCount, setViewsCount] = useState(post.views_count);
+  const [sharesCount, setSharesCount] = useState(post.shares_count);
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewTrackedRef = useRef(false);
 
   const slides = post.media_items || [];
   const activeSlide = slides[slideIdx] || slides[0];
 
-  // Auto-pause video when scrolled out of viewport & track first view
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
@@ -129,18 +230,19 @@ export function FeedPostCard({
     onSaveChanged?.();
   };
 
-  const handleShare = () => {
+  const handleShare = async () => {
     if (typeof window !== "undefined") {
       const shareUrl = `${window.location.origin}/post/${post.id}`;
       void navigator.clipboard?.writeText(shareUrl);
       toast.success("Post link copied to clipboard!");
-      void trackPublicPostMetric(post.id, "share");
+      const updated = await trackPublicPostMetric(post.id, "share");
+      if (updated) setSharesCount(updated.shares_count);
+      else setSharesCount((s) => s + 1);
     }
   };
 
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition hover:shadow-md">
-      {/* Co-Author Header ("Creator x Brand" for accepted collabs) */}
       <header className="flex items-center justify-between gap-2 border-b border-border/60 px-3.5 py-2.5">
         <div className="min-w-0 flex items-center gap-2.5">
           <div className="flex shrink-0 -space-x-2">
@@ -191,6 +293,7 @@ export function FeedPostCard({
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
               <span>@{post.author.handle || post.author.role.toLowerCase()}</span>
+              {post.created_at && <span>· {formatPublicTimestamp(post.created_at)}</span>}
               {post.location_name && (
                 <span className="inline-flex items-center gap-0.5">
                   <MapPin className="size-3" /> {post.location_name}
@@ -203,14 +306,13 @@ export function FeedPostCard({
         <Link
           to="/post/$postId"
           params={{ postId: post.id }}
-          title="Open full post"
+          title="Open in scroll viewer"
           className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
           <ExternalLink className="size-3.5" />
         </Link>
       </header>
 
-      {/* Media Viewport (Video/Reel, Photo, or Carousel) */}
       <div className="relative aspect-[4/5] w-full bg-ink">
         {activeSlide ? (
           activeSlide.media_type === "VIDEO" ? (
@@ -279,14 +381,28 @@ export function FeedPostCard({
         )}
       </div>
 
-      {/* Caption & Actions (Bookmark/Save + Share + Views — Zero Likes/Comments) */}
       <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <RenderCaptionWithMentions
             caption={post.caption}
             mentions={post.mentions || []}
             collaborators={post.accepted_collaborators || []}
           />
+          {post.external_links?.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {post.external_links.map((lnk, idx) => (
+                <a
+                  key={idx}
+                  href={lnk.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 text-[11px] font-semibold hover:border-brand hover:text-brand"
+                >
+                  <Link2 className="size-3" /> {lnk.label || lnk.platform}
+                </a>
+              ))}
+            </div>
+          )}
           {post.linked_campaign_title && (
             <p className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
               Verified Campaign: {post.linked_campaign_title}
@@ -301,10 +417,10 @@ export function FeedPostCard({
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={handleShare}
+              onClick={() => void handleShare()}
               className="inline-flex items-center gap-1 font-medium text-foreground hover:text-brand"
             >
-              <Share2 className="size-3.5" /> Share
+              <Share2 className="size-3.5" /> Share ({sharesCount})
             </button>
             <button
               type="button"

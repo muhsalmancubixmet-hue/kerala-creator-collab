@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Bookmark, Film, ImageIcon, Search, Sparkles, TrendingUp, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FeedPostCard } from "@/components/feed-post-card";
+import { ExploreGridTile } from "@/components/feed-post-card";
 import { Layout, SectionHeading, pageMeta } from "@/components/marketplace";
 import {
   getPublicFeed,
@@ -71,14 +71,20 @@ function ExploreFeedPage() {
     return () => clearTimeout(timer);
   }, [loadFeed]);
 
+  const activeSearchParams = {
+    filter,
+    sort,
+    ...(search.trim() ? { q: search.trim() } : {}),
+  };
+
   return (
     <Layout>
-      <section className="page-shell py-10">
+      <section className="page-shell py-8">
         <div className="flex flex-col gap-5 border-b border-border pb-6 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading
             eyebrow="Creator x Brand Showcase"
             title="Explore Feed & Reels"
-            copy="Live videos, campaign visuals, and verified Creator × Business collaborations."
+            copy="Click any post or reel to watch, inspect creator links, and scroll through the showcase feed."
           />
 
           <div className="flex w-full max-w-sm items-center gap-2">
@@ -140,11 +146,11 @@ function ExploreFeedPage() {
           </Button>
         </div>
 
-        <div className="mt-7">
+        <div className="mt-6">
           {loading ? (
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="h-[460px] animate-pulse rounded-xl bg-muted" />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                <div key={i} className="aspect-[4/5] animate-pulse rounded-lg bg-muted" />
               ))}
             </div>
           ) : posts.length === 0 ? (
@@ -159,14 +165,13 @@ function ExploreFeedPage() {
             </div>
           ) : (
             <>
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {/* Instagram Explore-Style Compact Tile Grid */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
                 {posts.map((post) => (
-                  <FeedPostCard
+                  <ExploreGridTile
                     key={post.id}
                     post={post}
-                    onSaveChanged={() => {
-                      if (filter === "SAVED") setPosts(getSessionSavedPosts());
-                    }}
+                    feedSearchParams={activeSearchParams}
                   />
                 ))}
               </div>

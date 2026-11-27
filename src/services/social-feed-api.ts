@@ -9,6 +9,12 @@ import { apiRequest } from "@/lib/api-client";
 
 export type PostType = "IMAGE" | "VIDEO" | "REEL" | "CAROUSEL";
 
+export interface ExternalPlatformLink {
+  platform: string;
+  label?: string;
+  url: string;
+}
+
 export interface PublicActorCard {
   user_id: string;
   profile_id: string;
@@ -36,6 +42,7 @@ export interface PublicSocialPost {
   post_type: PostType;
   caption: string;
   hashtags: string[];
+  external_links: ExternalPlatformLink[];
   is_public: boolean;
   is_featured: boolean;
   moderation_status: string;
@@ -153,14 +160,35 @@ export async function getPublicBusinessShowcase(
 export async function trackPublicPostMetric(
   postId: string,
   action: "view" | "share",
-): Promise<void> {
+): Promise<{ post_id: string; views_count: number; shares_count: number } | null> {
   try {
-    await apiRequest(`/public/posts/${postId}/track/`, {
-      method: "POST",
-      body: JSON.stringify({ action }),
-      timeoutMs: 4000,
-    });
+    return await apiRequest<{ post_id: string; views_count: number; shares_count: number }>(
+      `/public/posts/${postId}/track/`,
+      {
+        method: "POST",
+        body: JSON.stringify({ action }),
+        timeoutMs: 4000,
+      },
+    );
   } catch {
-    // Non-blocking analytics telemetry
+    return null;
   }
+}
+
+export function formatPublicTimestamp(iso: string): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  let relative = "Just now";
+  if (diffSec >= 86400) relative = `${Math.floor(diffSec / 86400)}d ago`;
+  else if (diffSec >= 3600) relative = `${Math.floor(diffSec / 3600)}h ago`;
+  else if (diffSec >= 60) relative = `${Math.floor(diffSec / 60)}m ago`;
+  const formatted = date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${relative} · ${formatted}`;
 }

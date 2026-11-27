@@ -17,17 +17,17 @@ import {
   ExternalLink,
   Eye,
   Layers,
-  Link2,
   MapPin,
   Play,
   Share2,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SocialPlatformLinks } from "@/components/social-icons";
 import {
   formatPublicTimestamp,
   isSessionPostSaved,
-  toggleSessionPostSave,
+  toggleAndPersistPostSave,
   trackPublicPostMetric,
   type PublicActorCard,
   type PublicSocialPost,
@@ -105,7 +105,7 @@ export function ExploreGridTile({
       to="/post/$postId"
       params={{ postId: post.id }}
       {...(feedSearchParams ? { search: feedSearchParams } : {})}
-      className="group relative block aspect-[4/5] overflow-hidden rounded-lg bg-ink shadow-sm"
+      className="group relative block aspect-[4/5] overflow-hidden bg-ink shadow-sm sm:rounded-lg"
     >
       {firstSlide ? (
         isVideo ? (
@@ -222,11 +222,14 @@ export function FeedPostCard({
     return () => observer.disconnect();
   }, [post.id, slideIdx]);
 
-  const handleToggleSave = () => {
-    const nowSaved = toggleSessionPostSave(post);
+  const handleToggleSave = async () => {
+    const optimistic = !saved;
+    setSaved(optimistic);
+    setSavesCount((c) => Math.max(0, c + (optimistic ? 1 : -1)));
+    const { nowSaved, savesCount: confirmedCount } = await toggleAndPersistPostSave(post);
     setSaved(nowSaved);
-    setSavesCount((c) => Math.max(0, c + (nowSaved ? 1 : -1)));
-    toast.success(nowSaved ? "Post saved to your session bookmarks" : "Removed from saved posts");
+    setSavesCount(confirmedCount);
+    toast.success(nowSaved ? "Post saved to your bookmarks" : "Removed from saved posts");
     onSaveChanged?.();
   };
 
@@ -319,7 +322,11 @@ export function FeedPostCard({
             <video
               ref={videoRef}
               key={activeSlide.id}
-              src={activeSlide.media_url}
+              src={
+                activeSlide.thumbnail_url
+                  ? activeSlide.media_url
+                  : `${activeSlide.media_url}#t=0.5`
+              }
               poster={activeSlide.thumbnail_url || undefined}
               controls
               playsInline
@@ -389,19 +396,7 @@ export function FeedPostCard({
             collaborators={post.accepted_collaborators || []}
           />
           {post.external_links?.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {post.external_links.map((lnk, idx) => (
-                <a
-                  key={idx}
-                  href={lnk.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 text-[11px] font-semibold hover:border-brand hover:text-brand"
-                >
-                  <Link2 className="size-3" /> {lnk.label || lnk.platform}
-                </a>
-              ))}
-            </div>
+            <SocialPlatformLinks links={post.external_links} variant="desktop" />
           )}
           {post.linked_campaign_title && (
             <p className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
@@ -424,7 +419,7 @@ export function FeedPostCard({
             </button>
             <button
               type="button"
-              onClick={handleToggleSave}
+              onClick={() => void handleToggleSave()}
               className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-brand"
             >
               <Bookmark className={`size-3.5 ${saved ? "fill-brand text-brand" : ""}`} />

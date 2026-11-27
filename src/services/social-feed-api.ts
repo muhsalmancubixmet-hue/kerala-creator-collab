@@ -81,20 +81,40 @@ export interface PublicBusinessShowcaseResponse extends PaginatedFeedResponse {
   };
 }
 
-// In-memory bookmark store for unauthenticated marketplace visitors (resets on reload)
+// In-memory bookmark store for unauthenticated marketplace visitors
 const SESSION_SAVED_POSTS = new Map<string, PublicSocialPost>();
+const SAVED_POSTS_EVENT = "ic-saved-posts-changed";
 
 export function isSessionPostSaved(postId: string): boolean {
   return SESSION_SAVED_POSTS.has(postId);
 }
 
 export function toggleSessionPostSave(post: PublicSocialPost): boolean {
+  let nowSaved = false;
   if (SESSION_SAVED_POSTS.has(post.id)) {
     SESSION_SAVED_POSTS.delete(post.id);
-    return false;
+    nowSaved = false;
+  } else {
+    SESSION_SAVED_POSTS.set(post.id, post);
+    nowSaved = true;
   }
-  SESSION_SAVED_POSTS.set(post.id, post);
-  return true;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(SAVED_POSTS_EVENT, { detail: { postId: post.id, nowSaved } }));
+  }
+  return nowSaved;
+}
+
+export async function toggleAndPersistPostSave(post: PublicSocialPost): Promise<{
+  nowSaved: boolean;
+  savesCount: number;
+}> {
+  const nowSaved = toggleSessionPostSave(post);
+  const res = await trackPublicPostMetric(post.id, nowSaved ? "save" : "unsave");
+  const savesCount =
+    typeof res?.saves_count === "number"
+      ? res.saves_count
+      : Math.max(0, post.saves_count + (nowSaved ? 1 : -1));
+  return { nowSaved, savesCount };
 }
 
 export function getSessionSavedPosts(): PublicSocialPost[] {
@@ -159,10 +179,20 @@ export async function getPublicBusinessShowcase(
 
 export async function trackPublicPostMetric(
   postId: string,
-  action: "view" | "share",
-): Promise<{ post_id: string; views_count: number; shares_count: number } | null> {
+  action: "view" | "share" | "save" | "unsave",
+): Promise<{
+  post_id: string;
+  views_count: number;
+  shares_count: number;
+  saves_count: number;
+} | null> {
   try {
-    return await apiRequest<{ post_id: string; views_count: number; shares_count: number }>(
+    return await apiRequest<{
+      post_id: string;
+      views_count: number;
+      shares_count: number;
+      saves_count: number;
+    }>(
       `/public/posts/${postId}/track/`,
       {
         method: "POST",

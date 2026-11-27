@@ -120,7 +120,7 @@ export function Brand({ light = false }: { light?: boolean }) {
     <Link
       to="/"
       className={cn(
-        "font-display text-xl font-extrabold tracking-normal",
+        "font-display text-lg font-extrabold tracking-normal whitespace-nowrap sm:text-xl",
         light ? "text-white" : "text-foreground",
       )}
       aria-label="Influencers.com home"
@@ -250,23 +250,23 @@ export function Navbar() {
   const { isDark, toggleTheme } = useThemeMode();
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
-      <div className="page-shell flex h-18 items-center justify-between gap-3">
-        <div className="shrink-0">
+      <div className="page-shell flex h-16 items-center justify-between gap-2 sm:h-18 sm:gap-4">
+        <div className="min-w-0 shrink-0">
           <Brand />
         </div>
-        <nav className="hidden min-w-0 items-center justify-center gap-0.5 lg:flex xl:gap-1">
+        <nav className="hidden min-w-0 items-center justify-center gap-1 xl:flex">
           {nav.map((x) => (
             <Link
               key={x.to}
               to={x.to}
               activeProps={{ className: "bg-secondary text-foreground" }}
-              className="whitespace-nowrap rounded-full px-2.5 py-2 text-[13px] font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground xl:px-3.5 xl:text-sm"
+              className="whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground"
             >
               {x.label}
             </Link>
           ))}
         </nav>
-        <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-2">
+        <div className="hidden shrink-0 items-center gap-2 xl:flex">
           <Button
             type="button"
             variant="ghost"
@@ -288,11 +288,12 @@ export function Navbar() {
             <Link to="/for-businesses">For Business</Link>
           </Button>
         </div>
-        <div className="flex items-center gap-1.5 lg:hidden">
+        <div className="flex shrink-0 items-center gap-1 xl:hidden sm:gap-1.5">
           <Button
             type="button"
             variant="ghost"
             size="icon"
+            className="size-8 sm:size-9"
             onClick={toggleTheme}
             aria-label={isDark ? "Switch to Light Mode" : "Switch to Night Mode"}
           >
@@ -301,31 +302,31 @@ export function Navbar() {
           <SavedCreatorsDrawer />
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Open menu">
-                <Menu />
+              <Button variant="ghost" size="icon" className="size-8 sm:size-9" aria-label="Open menu">
+                <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent className="w-[90%] border-l-border">
+            <SheetContent className="w-[88vw] max-w-sm border-l-border overflow-y-auto">
               <SheetHeader>
                 <SheetTitle>
                   <Brand />
                 </SheetTitle>
               </SheetHeader>
-              <nav className="mt-10 grid gap-2">
+              <nav className="mt-8 grid gap-1">
                 {nav.map((x) => (
                   <Link
                     key={x.to}
                     to={x.to}
                     onClick={() => setOpen(false)}
-                    className="flex items-center justify-between border-b border-border py-4 text-lg font-bold"
+                    className="flex items-center justify-between border-b border-border py-3.5 text-base font-bold"
                   >
                     {x.label}
                     <ChevronRight className="size-5" />
                   </Link>
                 ))}
               </nav>
-              <div className="mt-8 grid gap-3">
-                <Button asChild>
+              <div className="mt-6 grid gap-2.5">
+                <Button asChild onClick={() => setOpen(false)}>
                   <Link to="/for-businesses">For Business</Link>
                 </Button>
                 <Button variant="outline" asChild>

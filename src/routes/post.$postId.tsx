@@ -9,24 +9,33 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  ExternalLink,
   Eye,
-  Link2,
+  Info,
   MapPin,
   Share2,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { RenderCaptionWithMentions, actorRoute } from "@/components/feed-post-card";
-import { Layout, pageMeta } from "@/components/marketplace";
+import { Navbar, pageMeta } from "@/components/marketplace";
+import { SocialPlatformLinks } from "@/components/social-icons";
 import {
   formatPublicTimestamp,
   getPublicFeed,
   getPublicPostDetail,
   getSessionSavedPosts,
   isSessionPostSaved,
-  toggleSessionPostSave,
+  toggleAndPersistPostSave,
   trackPublicPostMetric,
   type PublicSocialPost,
 } from "@/services/social-feed-api";
@@ -71,8 +80,9 @@ export const Route = createFileRoute("/post/$postId")({
   },
   component: ScrollFeedPostViewerPage,
   notFoundComponent: () => (
-    <Layout>
-      <div className="page-shell grid min-h-[60vh] place-items-center text-center">
+    <div className="min-h-screen bg-background">
+      <Navbar />
+      <div className="page-shell grid min-h-[70vh] place-items-center text-center">
         <div>
           <h1 className="font-display text-4xl font-bold">Post not found</h1>
           <Button className="mt-6" asChild>
@@ -80,22 +90,31 @@ export const Route = createFileRoute("/post/$postId")({
           </Button>
         </div>
       </div>
-    </Layout>
+    </div>
   ),
 });
 
 function ScrollViewerSlide({
   post,
   isActive,
+  index,
+  total,
+  scrollRoot,
   onScrolledIntoView,
 }: {
   post: PublicSocialPost;
   isActive: boolean;
+  index: number;
+  total: number;
+  scrollRoot: HTMLDivElement | null;
   onScrolledIntoView: (postId: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const desktopVideoRef = useRef<HTMLVideoElement>(null);
+  const mobileVideoRef = useRef<HTMLVideoElement>(null);
   const [slideIdx, setSlideIdx] = useState(0);
+  const [muted, setMuted] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [saved, setSaved] = useState(() => post.is_saved || isSessionPostSaved(post.id));
   const [savesCount, setSavesCount] = useState(post.saves_count);
   const [viewsCount, setViewsCount] = useState(post.views_count);
@@ -104,15 +123,20 @@ function ScrollViewerSlide({
 
   const slides = post.media_items || [];
   const activeSlide = slides[slideIdx] || slides[0];
+  const creatorActor = [post.author, ...post.accepted_collaborators].find(
+    (a) => a.role === "CREATOR",
+  );
+  const ctaTarget = creatorActor ?? post.author;
+  const isLongCaption = (post.caption || "").length > 90 || (post.caption || "").includes("\n");
 
-  // Snap-scroll active post detection + auto-play/pause video + view counter
+  // Snap-scroll active post detection bound directly to the scroll container
   useEffect(() => {
     const node = containerRef.current;
     if (!node) return;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
             onScrolledIntoView(post.id);
             if (!viewTrackedRef.current) {
               viewTrackedRef.current = true;
@@ -124,29 +148,38 @@ function ScrollViewerSlide({
           }
         }
       },
-      { threshold: [0.6] },
+      { root: scrollRoot, threshold: [0.55] },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [post.id, onScrolledIntoView]);
+  }, [post.id, scrollRoot, onScrolledIntoView]);
 
+  // Synchronize playback across desktop and mobile video elements without audio overlap
   useEffect(() => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    if (isActive) {
-      void vid.play().catch(() => {
-        // Autoplay muted handled cleanly by browser policy
-      });
-    } else if (!vid.paused) {
-      vid.pause();
-    }
-  }, [isActive, slideIdx]);
+    const syncVideo = (vid: HTMLVideoElement | null, visible: boolean) => {
+      if (!vid) return;
+      vid.muted = muted;
+      if (isActive && visible) {
+        void vid.play().catch(() => {
+          // Browsers enforce autoplay muted policy cleanly
+        });
+      } else if (!vid.paused) {
+        vid.pause();
+      }
+    };
+    const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
+    syncVideo(desktopVideoRef.current, isDesktop);
+    syncVideo(mobileVideoRef.current, !isDesktop);
+  }, [isActive, slideIdx, muted]);
 
-  const handleToggleSave = () => {
-    const nowSaved = toggleSessionPostSave(post);
+  const handleToggleSave = async () => {
+    const optimistic = !saved;
+    setSaved(optimistic);
+    setSavesCount((c) => Math.max(0, c + (optimistic ? 1 : -1)));
+    const { nowSaved, savesCount: confirmedCount } = await toggleAndPersistPostSave(post);
     setSaved(nowSaved);
-    setSavesCount((c) => Math.max(0, c + (nowSaved ? 1 : -1)));
-    toast.success(nowSaved ? "Post saved to your session bookmarks" : "Removed from saved posts");
+    setSavesCount(confirmedCount);
+    toast.success(nowSaved ? "Post saved to your bookmarks" : "Removed from saved posts");
   };
 
   const handleShare = async () => {
@@ -172,61 +205,93 @@ function ScrollViewerSlide({
     else setSharesCount((s) => s + 1);
   };
 
+  const toggleVideoPlayPause = (vid: HTMLVideoElement | null) => {
+    if (!vid) return;
+    if (vid.paused) void vid.play().catch(() => {});
+    else vid.pause();
+  };
+
   return (
     <div
       ref={containerRef}
       id={`feed-post-${post.id}`}
-      className="grid min-h-[78vh] snap-start grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card shadow-lg lg:grid-cols-[1.25fr_0.95fr]"
+      className="h-full w-full shrink-0 snap-start snap-always lg:py-3"
     >
-      {/* Left: Media / Reel Player */}
-      <div className="relative flex min-h-[440px] items-center justify-center bg-black lg:min-h-[78vh]">
+      {/* ==================== MOBILE / TABLET FULLSCREEN REELS VIEW (< lg) ==================== */}
+      <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-black lg:hidden">
         {activeSlide ? (
           activeSlide.media_type === "VIDEO" ? (
             <video
-              ref={videoRef}
-              key={activeSlide.id}
+              ref={mobileVideoRef}
+              key={`mob-${activeSlide.id}`}
               src={
                 activeSlide.thumbnail_url
                   ? activeSlide.media_url
                   : `${activeSlide.media_url}#t=0.5`
               }
               poster={activeSlide.thumbnail_url || undefined}
-              controls
               playsInline
-              muted
+              muted={muted}
               loop
               preload="metadata"
-              className="max-h-[78vh] w-full object-contain"
+              onClick={() => toggleVideoPlayPause(mobileVideoRef.current)}
+              className="h-full w-full object-contain"
             />
           ) : (
             <img
               src={activeSlide.media_url}
               alt={post.caption || "Showcase media"}
-              className="max-h-[78vh] w-full object-contain"
+              className="h-full w-full object-contain"
             />
           )
         ) : (
           <div className="text-xs text-white/60">Media unavailable</div>
         )}
 
-        <div className="pointer-events-none absolute left-3 top-3 flex gap-1.5">
-          {post.accepted_collaborators?.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-bold text-white shadow">
-              <Sparkles className="size-3" /> COLLAB
+        {/* Readability gradients */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/65 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
+
+        {/* Mobile Top Overlay Bar */}
+        <div className="absolute inset-x-3 top-3 z-20 flex items-center justify-between gap-2">
+          <Link
+            to="/feed"
+            aria-label="Back to Explore Feed"
+            className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md"
+          >
+            <ArrowLeft className="size-3.5" /> Explore
+          </Link>
+
+          <div className="flex items-center gap-1.5">
+            {post.accepted_collaborators?.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[10px] font-bold text-white shadow">
+                <Sparkles className="size-2.5" /> COLLAB
+              </span>
+            )}
+            <span className="rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md">
+              {index + 1} / {total}
             </span>
-          )}
-          <span className="rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-white">
-            {post.post_type}
-          </span>
+            {activeSlide?.media_type === "VIDEO" && (
+              <button
+                type="button"
+                onClick={() => setMuted((m) => !m)}
+                aria-label={muted ? "Unmute video" : "Mute video"}
+                className="grid size-8 place-items-center rounded-full bg-black/55 text-white backdrop-blur-md"
+              >
+                {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+              </button>
+            )}
+          </div>
         </div>
 
+        {/* Carousel controls when multiple slides */}
         {slides.length > 1 && (
           <>
             <button
               type="button"
               aria-label="Previous slide"
               onClick={() => setSlideIdx((i) => (i - 1 + slides.length) % slides.length)}
-              className="absolute left-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85"
+              className="absolute left-2 top-1/2 z-20 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white"
             >
               <ChevronLeft className="size-4" />
             </button>
@@ -234,195 +299,419 @@ function ScrollViewerSlide({
               type="button"
               aria-label="Next slide"
               onClick={() => setSlideIdx((i) => (i + 1) % slides.length)}
-              className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85"
+              className="absolute right-14 top-1/2 z-20 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white"
             >
               <ChevronRight className="size-4" />
             </button>
-            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
-              {slides.map((s, idx) => (
-                <span
-                  key={s.id}
-                  className={`size-2 rounded-full ${idx === slideIdx ? "bg-white" : "bg-white/40"}`}
-                />
-              ))}
-            </div>
           </>
         )}
+
+        {/* Mobile Right Vertical Action Rail (Views, Share, Save, Genuine Social Icons, Info) */}
+        <div className="absolute bottom-5 right-2.5 z-20 flex flex-col items-center gap-3 text-white">
+          <div className="flex flex-col items-center gap-0.5 text-[11px] font-semibold drop-shadow">
+            <span className="grid size-10 place-items-center rounded-full bg-black/45 backdrop-blur-md">
+              <Eye className="size-5" />
+            </span>
+            <span>{viewsCount}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            aria-label="Share post"
+            className="flex flex-col items-center gap-0.5 text-[11px] font-semibold drop-shadow"
+          >
+            <span className="grid size-10 place-items-center rounded-full bg-black/45 backdrop-blur-md transition active:scale-95">
+              <Share2 className="size-5" />
+            </span>
+            <span>{sharesCount}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleToggleSave()}
+            aria-label={saved ? "Unsave post" : "Save post"}
+            className="flex flex-col items-center gap-0.5 text-[11px] font-semibold drop-shadow"
+          >
+            <span className="grid size-10 place-items-center rounded-full bg-black/45 backdrop-blur-md transition active:scale-95">
+              <Bookmark className={`size-5 ${saved ? "fill-brand text-brand" : ""}`} />
+            </span>
+            <span>{savesCount}</span>
+          </button>
+
+          {post.external_links && post.external_links.length > 0 && (
+            <SocialPlatformLinks links={post.external_links} variant="mobile-rail" />
+          )}
+
+          <button
+            type="button"
+            onClick={() => setDetailsOpen(true)}
+            aria-label="See full post details"
+            className="grid size-10 place-items-center rounded-full bg-black/45 text-white backdrop-blur-md"
+          >
+            <Info className="size-5" />
+          </button>
+        </div>
+
+        {/* Mobile Bottom-Left Creator Attribution + Clamped Description + Collaborate CTA */}
+        <div className="absolute bottom-4 left-3 right-16 z-20 space-y-2 text-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to={actorRoute(post.author)} className="flex min-w-0 items-center gap-2">
+              <img
+                src={
+                  post.author.avatar_url ||
+                  `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`
+                }
+                alt={post.author.display_name}
+                className="size-9 shrink-0 rounded-full border border-white/70 object-cover"
+              />
+              <div className="min-w-0">
+                <p className="flex items-center gap-1 truncate text-sm font-bold leading-tight">
+                  <span className="truncate">{post.author.display_name}</span>
+                  {post.author.verified && <BadgeCheck className="size-3.5 shrink-0 text-brand" />}
+                </p>
+                {post.accepted_collaborators.length > 0 && (
+                  <p className="truncate text-[11px] text-white/85">
+                    × {post.accepted_collaborators.map((c) => c.display_name).join(", ")}
+                  </p>
+                )}
+              </div>
+            </Link>
+
+            <Link
+              to={actorRoute(ctaTarget)}
+              className="rounded-md border border-white/40 bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md hover:bg-brand hover:border-brand"
+            >
+              {ctaTarget.role === "CREATOR" ? "Collaborate" : "View Brand"}
+            </Link>
+          </div>
+
+          {post.caption && (
+            <div className="text-xs leading-relaxed text-white/95">
+              <p className="line-clamp-2 break-words">{post.caption}</p>
+              <button
+                type="button"
+                onClick={() => setDetailsOpen(true)}
+                className="mt-0.5 font-bold text-white/80 underline-offset-2 hover:text-white hover:underline"
+              >
+                {isLongCaption ? "See more" : "View details"}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Right Side Panel: Details, External Platform Links, Share Counter & Bookmark */}
-      <aside className="flex flex-col justify-between border-t border-border p-5 lg:border-l lg:border-t-0 lg:p-6">
-        <div className="space-y-5">
-          {/* Author x Collaborator Header */}
-          <div className="flex items-start gap-3 border-b border-border/70 pb-4">
-            <div className="flex shrink-0 -space-x-2">
-              <Link to={actorRoute(post.author)}>
-                <img
-                  src={
-                    post.author.avatar_url ||
-                    `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`
-                  }
-                  alt={post.author.display_name}
-                  className="size-11 rounded-full border-2 border-background object-cover"
-                />
-              </Link>
-              {post.accepted_collaborators.slice(0, 2).map((collab) => (
-                <Link key={collab.user_id} to={actorRoute(collab)}>
+      {/* ==================== DESKTOP CINEMA SPLIT VIEW (>= lg) ==================== */}
+      <div className="page-shell hidden h-full lg:grid lg:grid-cols-[1.25fr_0.95fr] lg:overflow-hidden lg:rounded-2xl lg:border lg:border-border lg:bg-card lg:shadow-lg">
+        {/* Left: Media / Reel Player */}
+        <div className="relative flex h-full min-h-0 items-center justify-center bg-black">
+          {activeSlide ? (
+            activeSlide.media_type === "VIDEO" ? (
+              <video
+                ref={desktopVideoRef}
+                key={`desk-${activeSlide.id}`}
+                src={
+                  activeSlide.thumbnail_url
+                    ? activeSlide.media_url
+                    : `${activeSlide.media_url}#t=0.5`
+                }
+                poster={activeSlide.thumbnail_url || undefined}
+                controls
+                playsInline
+                muted={muted}
+                loop
+                preload="metadata"
+                className="h-full max-h-full w-full object-contain"
+              />
+            ) : (
+              <img
+                src={activeSlide.media_url}
+                alt={post.caption || "Showcase media"}
+                className="h-full max-h-full w-full object-contain"
+              />
+            )
+          ) : (
+            <div className="text-xs text-white/60">Media unavailable</div>
+          )}
+
+          <div className="pointer-events-none absolute left-3 top-3 flex gap-1.5">
+            {post.accepted_collaborators?.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-bold text-white shadow">
+                <Sparkles className="size-3" /> COLLAB
+              </span>
+            )}
+            <span className="rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-white">
+              {post.post_type}
+            </span>
+          </div>
+
+          {slides.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Previous slide"
+                onClick={() => setSlideIdx((i) => (i - 1 + slides.length) % slides.length)}
+                className="absolute left-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85"
+              >
+                <ChevronLeft className="size-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next slide"
+                onClick={() => setSlideIdx((i) => (i + 1) % slides.length)}
+                className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/85"
+              >
+                <ChevronRight className="size-4" />
+              </button>
+              <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
+                {slides.map((s, idx) => (
+                  <span
+                    key={s.id}
+                    className={`size-2 rounded-full ${idx === slideIdx ? "bg-white" : "bg-white/40"}`}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Right Side Panel: Details, Clamped Description + Popup Trigger, Social Brand Icons, Actions */}
+        <aside className="flex h-full min-h-0 flex-col justify-between border-l border-border p-6">
+          <div className="min-h-0 space-y-5 overflow-y-auto pr-1 no-scrollbar">
+            {/* Author x Collaborator Header */}
+            <div className="flex items-start gap-3 border-b border-border/70 pb-4">
+              <div className="flex shrink-0 -space-x-2">
+                <Link to={actorRoute(post.author)}>
                   <img
                     src={
-                      collab.avatar_url ||
-                      `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(collab.display_name)}`
+                      post.author.avatar_url ||
+                      `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`
                     }
-                    alt={collab.display_name}
+                    alt={post.author.display_name}
                     className="size-11 rounded-full border-2 border-background object-cover"
                   />
                 </Link>
-              ))}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5 text-sm font-extrabold">
-                <Link to={actorRoute(post.author)} className="hover:text-brand">
-                  {post.author.display_name}
-                </Link>
-                {post.author.verified && <BadgeCheck className="size-4 text-brand" />}
-                {post.accepted_collaborators.length > 0 && (
-                  <>
-                    <span className="text-muted-foreground">×</span>
-                    {post.accepted_collaborators.map((collab, i) => (
-                      <span key={collab.user_id} className="inline-flex items-center gap-1">
-                        {i > 0 && ", "}
-                        <Link to={actorRoute(collab)} className="text-brand hover:underline">
-                          {collab.display_name}
-                        </Link>
-                        {collab.verified && <BadgeCheck className="size-4 text-brand" />}
-                      </span>
-                    ))}
-                  </>
-                )}
+                {post.accepted_collaborators.slice(0, 2).map((collab) => (
+                  <Link key={collab.user_id} to={actorRoute(collab)}>
+                    <img
+                      src={
+                        collab.avatar_url ||
+                        `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(collab.display_name)}`
+                      }
+                      alt={collab.display_name}
+                      className="size-11 rounded-full border-2 border-background object-cover"
+                    />
+                  </Link>
+                ))}
               </div>
 
-              <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                <span>@{post.author.handle || post.author.role.toLowerCase()}</span>
-                {post.created_at && (
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="size-3" /> {formatPublicTimestamp(post.created_at)}
-                  </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-sm font-extrabold">
+                  <Link to={actorRoute(post.author)} className="hover:text-brand">
+                    {post.author.display_name}
+                  </Link>
+                  {post.author.verified && <BadgeCheck className="size-4 text-brand" />}
+                  {post.accepted_collaborators.length > 0 && (
+                    <>
+                      <span className="text-muted-foreground">×</span>
+                      {post.accepted_collaborators.map((collab, i) => (
+                        <span key={collab.user_id} className="inline-flex items-center gap-1">
+                          {i > 0 && ", "}
+                          <Link to={actorRoute(collab)} className="text-brand hover:underline">
+                            {collab.display_name}
+                          </Link>
+                          {collab.verified && <BadgeCheck className="size-4 text-brand" />}
+                        </span>
+                      ))}
+                    </>
+                  )}
+                </div>
+
+                <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                  <span>@{post.author.handle || post.author.role.toLowerCase()}</span>
+                  {post.created_at && (
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="size-3" /> {formatPublicTimestamp(post.created_at)}
+                    </span>
+                  )}
+                  {post.location_name && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="size-3" /> {post.location_name}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Caption Preview + See More Popup Button */}
+            <div className="space-y-2">
+              {post.caption && (
+                <div>
+                  <div className="line-clamp-3 overflow-hidden">
+                    <RenderCaptionWithMentions
+                      caption={post.caption}
+                      mentions={post.mentions || []}
+                      collaborators={post.accepted_collaborators || []}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDetailsOpen(true)}
+                    className="mt-1.5 text-xs font-bold text-brand hover:underline"
+                  >
+                    {isLongCaption ? "See more" : "View full details"}
+                  </button>
+                </div>
+              )}
+              {post.linked_campaign_title && (
+                <p className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1 text-xs font-semibold text-foreground">
+                  Verified Campaign: {post.linked_campaign_title}
+                </p>
+              )}
+            </div>
+
+            {/* Branded Social Media Icons Row */}
+            <div className="space-y-2.5 rounded-xl border border-border/80 bg-secondary/35 p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Watch / Follow on Original Platforms
+              </p>
+              {post.external_links && post.external_links.length > 0 ? (
+                <SocialPlatformLinks links={post.external_links} variant="desktop" />
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  No external social platform links attached.
+                </p>
+              )}
+
+              {/* Quick Collaborate & Profile CTAs */}
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button size="sm" asChild>
+                  <Link to={actorRoute(ctaTarget)}>
+                    {ctaTarget.role === "CREATOR"
+                      ? "Collaborate / Hire"
+                      : `View ${ctaTarget.display_name}`}
+                  </Link>
+                </Button>
+                {ctaTarget.user_id !== post.author.user_id && (
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to={actorRoute(post.author)}>View {post.author.display_name}</Link>
+                  </Button>
                 )}
-                {post.location_name && (
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="size-3" /> {post.location_name}
-                  </span>
-                )}
+                {post.accepted_collaborators
+                  .filter((c) => c.user_id !== ctaTarget.user_id)
+                  .map((c) => (
+                    <Button key={c.user_id} size="sm" variant="outline" asChild>
+                      <Link to={actorRoute(c)}>View {c.display_name}</Link>
+                    </Button>
+                  ))}
               </div>
             </div>
           </div>
 
-          {/* Caption + Clickable @Mentions */}
-          <div className="space-y-2">
-            <RenderCaptionWithMentions
-              caption={post.caption}
-              mentions={post.mentions || []}
-              collaborators={post.accepted_collaborators || []}
-            />
+          {/* Bottom Stats, Share Counter & DB-Backed Bookmark */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                <Eye className="size-4 text-brand" /> {viewsCount} views
+              </span>
+              <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                <Share2 className="size-4 text-brand" /> {sharesCount} shares
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => void handleShare()}>
+                <Share2 className="size-4" /> Share ({sharesCount})
+              </Button>
+              <Button
+                variant={saved ? "default" : "outline"}
+                size="sm"
+                onClick={() => void handleToggleSave()}
+              >
+                <Bookmark className={`size-4 ${saved ? "fill-current" : ""}`} />
+                {saved ? "Saved" : "Save"} ({savesCount})
+              </Button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {/* ==================== FULL DESCRIPTION & LINKS POPUP DIALOG ==================== */}
+      <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 font-display text-lg">
+              <span>{post.author.display_name}</span>
+              {post.author.verified && <BadgeCheck className="size-4 text-brand" />}
+              {post.accepted_collaborators.length > 0 && (
+                <span className="text-sm font-semibold text-brand">
+                  × {post.accepted_collaborators.map((c) => c.display_name).join(", ")}
+                </span>
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              @{post.author.handle || post.author.role.toLowerCase()}
+              {post.created_at ? ` · ${formatPublicTimestamp(post.created_at)}` : ""}
+              {post.location_name ? ` · ${post.location_name}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {post.caption && (
+              <div className="rounded-lg border border-border bg-secondary/25 p-3.5">
+                <RenderCaptionWithMentions
+                  caption={post.caption}
+                  mentions={post.mentions || []}
+                  collaborators={post.accepted_collaborators || []}
+                />
+              </div>
+            )}
+
+            {post.hashtags && post.hashtags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {post.hashtags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-brand"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            )}
+
             {post.linked_campaign_title && (
-              <p className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1 text-xs font-semibold text-foreground">
+              <p className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-xs font-semibold">
                 Verified Campaign: {post.linked_campaign_title}
               </p>
             )}
-          </div>
 
-          {/* Multiple External Platform Links (Side Panel!) */}
-          <div className="space-y-2.5 rounded-xl border border-border/80 bg-secondary/35 p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Original Platform & External Links
-            </p>
-            {post.external_links && post.external_links.length > 0 ? (
-              <div className="grid gap-2">
-                {post.external_links.map((lnk, idx) => (
-                  <a
-                    key={idx}
-                    href={lnk.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs font-semibold transition hover:border-brand hover:text-brand"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Link2 className="size-4 shrink-0 text-brand" />
-                      <span className="truncate">
-                        {lnk.platform}
-                        {lnk.label ? ` — ${lnk.label}` : ""}
-                      </span>
-                    </span>
-                    <ExternalLink className="size-3.5 shrink-0" />
-                  </a>
-                ))}
+            {post.external_links && post.external_links.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Platform Links
+                </p>
+                <SocialPlatformLinks links={post.external_links} variant="desktop" />
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                No external platform links attached to this showcase post.
-              </p>
             )}
 
-            {/* Quick profile links for Author & Collaborators */}
-            {(() => {
-              const creatorActor = [post.author, ...post.accepted_collaborators].find(
-                (a) => a.role === "CREATOR",
-              );
-              const ctaTarget = creatorActor ?? post.author;
-              return (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <Button size="sm" asChild>
-                    <Link to={actorRoute(ctaTarget)}>
-                      {ctaTarget.role === "CREATOR"
-                        ? "Collaborate / Hire"
-                        : `View ${ctaTarget.display_name}`}
-                    </Link>
-                  </Button>
-                  {ctaTarget.user_id !== post.author.user_id && (
-                    <Button size="sm" variant="outline" asChild>
-                      <Link to={actorRoute(post.author)}>View {post.author.display_name}</Link>
-                    </Button>
-                  )}
-                  {post.accepted_collaborators
-                    .filter((c) => c.user_id !== ctaTarget.user_id)
-                    .map((c) => (
-                      <Button key={c.user_id} size="sm" variant="outline" asChild>
-                        <Link to={actorRoute(c)}>View {c.display_name}</Link>
-                      </Button>
-                    ))}
-                </div>
-              );
-            })()}
+            <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-3">
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span>{viewsCount} views</span>
+                <span>{sharesCount} shares</span>
+                <span>{savesCount} saves</span>
+              </div>
+              <Button size="sm" asChild>
+                <Link to={actorRoute(ctaTarget)}>
+                  {ctaTarget.role === "CREATOR"
+                    ? "Collaborate / Hire"
+                    : `View ${ctaTarget.display_name}`}
+                </Link>
+              </Button>
+            </div>
           </div>
-        </div>
-
-        {/* Bottom Stats, Share Counter & Bookmark */}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1 font-medium text-foreground">
-              <Eye className="size-4 text-brand" /> {viewsCount} views
-            </span>
-            <span className="inline-flex items-center gap-1 font-medium text-foreground">
-              <Share2 className="size-4 text-brand" /> {sharesCount} shares
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void handleShare()}>
-              <Share2 className="size-4" /> Share ({sharesCount})
-            </Button>
-            <Button
-              variant={saved ? "default" : "outline"}
-              size="sm"
-              onClick={handleToggleSave}
-            >
-              <Bookmark className={`size-4 ${saved ? "fill-current" : ""}`} />
-              {saved ? "Saved" : "Save"} ({savesCount})
-            </Button>
-          </div>
-        </div>
-      </aside>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -448,11 +737,11 @@ function ScrollFeedPostViewerPage() {
   const [activePostId, setActivePostId] = useState<string>(initialPost.id);
   const [hasNext, setHasNext] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const scrollRootRef = useRef<HTMLDivElement>(null);
+  const [scrollRootEl, setScrollRootEl] = useState<HTMLDivElement | null>(null);
   const nextPageRef = useRef(2);
   const loadingMoreRef = useRef(false);
 
-  // Reset queue if route param postId changes from external link navigation
+  // Reset queue cleanly when route param postId changes via navigation
   useEffect(() => {
     setFeedQueue([initialPost]);
     setActivePostId(initialPost.id);
@@ -460,10 +749,10 @@ function ScrollFeedPostViewerPage() {
     setLoadingMore(false);
     nextPageRef.current = 2;
     loadingMoreRef.current = false;
-    if (scrollRootRef.current) scrollRootRef.current.scrollTo({ top: 0 });
-  }, [initialPost]);
+    scrollRootEl?.scrollTo({ top: 0 });
+  }, [initialPost, scrollRootEl]);
 
-  // Preload surrounding feed posts matching selected Explore filter for smooth vertical scroll
+  // Preload first page of matching feed posts so scrolling starts immediately
   useEffect(() => {
     let active = true;
     const loadQueue = async () => {
@@ -484,14 +773,14 @@ function ScrollFeedPostViewerPage() {
         setHasNext(Boolean(res.next));
         nextPageRef.current = 2;
       } catch {
-        // Single post remains cleanly viewable even if list fails
+        // Initial post remains viewable even if feed fetch fails
       }
     };
     void loadQueue();
     return () => {
       active = false;
     };
-  }, [initialPost, search.filter, search.sort, search.q]);
+  }, [initialPost, search]);
 
   const loadNextPage = useCallback(async () => {
     if (search.filter === "SAVED" || !hasNext || loadingMoreRef.current) return;
@@ -510,7 +799,7 @@ function ScrollFeedPostViewerPage() {
         });
       }
     } catch {
-      // Keep already-loaded queue intact on transient network error
+      // Preserve loaded queue on transient error
     } finally {
       loadingMoreRef.current = false;
       setLoadingMore(false);
@@ -532,6 +821,7 @@ function ScrollFeedPostViewerPage() {
     feedQueue.findIndex((p) => p.id === activePostId),
   );
 
+  // Preload subsequent feed pages when approaching queue tail
   useEffect(() => {
     if (hasNext && currentIdx >= Math.max(0, feedQueue.length - 3)) {
       void loadNextPage();
@@ -563,62 +853,66 @@ function ScrollFeedPostViewerPage() {
   }, [scrollToOffset]);
 
   return (
-    <Layout>
-      <section className="page-shell py-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <Button variant="ghost" asChild>
-            <Link to="/feed">
-              <ArrowLeft className="size-4" /> Back to Explore Feed
-            </Link>
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
+      <Navbar />
+
+      {/* Desktop Sub-Header Controls (hidden on mobile fullscreen Reels mode) */}
+      <div className="page-shell hidden shrink-0 items-center justify-between gap-3 py-2.5 lg:flex">
+        <Button variant="ghost" size="sm" asChild>
+          <Link to="/feed">
+            <ArrowLeft className="size-4" /> Back to Explore Feed
+          </Link>
+        </Button>
+
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            Post {currentIdx + 1} of {feedQueue.length} · Scroll down for next
+          </span>
+          <Button
+            size="icon"
+            variant="outline"
+            className="size-8"
+            disabled={currentIdx <= 0}
+            onClick={() => scrollToOffset(-1)}
+            aria-label="Previous post"
+          >
+            <ArrowUp className="size-4" />
           </Button>
-
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span>
-              Post {currentIdx + 1} of {feedQueue.length} · Scroll down for next
-            </span>
-            <Button
-              size="icon"
-              variant="outline"
-              className="size-8"
-              disabled={currentIdx <= 0}
-              onClick={() => scrollToOffset(-1)}
-              aria-label="Previous post"
-            >
-              <ArrowUp className="size-4" />
-            </Button>
-            <Button
-              size="icon"
-              variant="outline"
-              className="size-8"
-              disabled={currentIdx >= feedQueue.length - 1}
-              onClick={() => scrollToOffset(1)}
-              aria-label="Next post"
-            >
-              <ArrowDown className="size-4" />
-            </Button>
-          </div>
+          <Button
+            size="icon"
+            variant="outline"
+            className="size-8"
+            disabled={currentIdx >= feedQueue.length - 1}
+            onClick={() => scrollToOffset(1)}
+            aria-label="Next post"
+          >
+            <ArrowDown className="size-4" />
+          </Button>
         </div>
+      </div>
 
-        {/* Snap-Scroll Vertical Reels & Showcase Viewer */}
-        <div
-          ref={scrollRootRef}
-          className="h-[80vh] snap-y snap-mandatory space-y-6 overflow-y-auto pr-1 scroll-smooth"
-        >
-          {feedQueue.map((post) => (
-            <ScrollViewerSlide
-              key={post.id}
-              post={post}
-              isActive={post.id === activePostId}
-              onScrolledIntoView={handleScrolledIntoView}
-            />
-          ))}
-          {loadingMore && (
-            <p className="py-4 text-center text-xs text-muted-foreground">
-              Loading more showcase posts...
-            </p>
-          )}
-        </div>
-      </section>
-    </Layout>
+      {/* Snap-Scroll Reels & Showcase Container (scrollbar visually hidden, full viewport height) */}
+      <div
+        ref={setScrollRootEl}
+        className="flex-1 min-h-0 snap-y snap-mandatory overflow-y-auto no-scrollbar"
+      >
+        {feedQueue.map((post, idx) => (
+          <ScrollViewerSlide
+            key={post.id}
+            post={post}
+            index={idx}
+            total={feedQueue.length}
+            scrollRoot={scrollRootEl}
+            isActive={post.id === activePostId}
+            onScrolledIntoView={handleScrolledIntoView}
+          />
+        ))}
+        {loadingMore && (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            Loading more showcase posts...
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

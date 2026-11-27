@@ -108,9 +108,10 @@ function ExploreFeedPage() {
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 no-scrollbar sm:mt-5 sm:flex-wrap sm:overflow-visible">
           <Button
             size="sm"
+            className="shrink-0"
             variant={filter === "ALL" ? "default" : "outline"}
             onClick={() => setFilter("ALL")}
           >
@@ -118,6 +119,7 @@ function ExploreFeedPage() {
           </Button>
           <Button
             size="sm"
+            className="shrink-0"
             variant={filter === "COLLAB" ? "default" : "outline"}
             onClick={() => setFilter("COLLAB")}
           >
@@ -125,6 +127,7 @@ function ExploreFeedPage() {
           </Button>
           <Button
             size="sm"
+            className="shrink-0"
             variant={filter === "REEL" ? "default" : "outline"}
             onClick={() => setFilter("REEL")}
           >
@@ -132,6 +135,7 @@ function ExploreFeedPage() {
           </Button>
           <Button
             size="sm"
+            className="shrink-0"
             variant={filter === "IMAGE" ? "default" : "outline"}
             onClick={() => setFilter("IMAGE")}
           >
@@ -139,6 +143,7 @@ function ExploreFeedPage() {
           </Button>
           <Button
             size="sm"
+            className="shrink-0"
             variant={filter === "SAVED" ? "default" : "outline"}
             onClick={() => setFilter("SAVED")}
           >
@@ -146,11 +151,11 @@ function ExploreFeedPage() {
           </Button>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-4 sm:mt-6">
           {loading ? (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                <div key={i} className="aspect-[4/5] animate-pulse rounded-lg bg-muted" />
+            <div className="-mx-4 grid grid-cols-3 gap-0.5 sm:mx-0 sm:gap-3 lg:grid-cols-4">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+                <div key={i} className="aspect-[4/5] animate-pulse bg-muted sm:rounded-lg" />
               ))}
             </div>
           ) : posts.length === 0 ? (
@@ -165,8 +170,8 @@ function ExploreFeedPage() {
             </div>
           ) : (
             <>
-              {/* Instagram Explore-Style Compact Tile Grid */}
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
+              {/* Instagram Explore-Style Compact Tile Grid (3-col flush on mobile, 4-col on desktop) */}
+              <div className="-mx-4 grid grid-cols-3 gap-0.5 sm:mx-0 sm:gap-3 lg:grid-cols-4">
                 {posts.map((post) => (
                   <ExploreGridTile
                     key={post.id}

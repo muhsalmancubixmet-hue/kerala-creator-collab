@@ -24,7 +24,7 @@ import {
   getMarketplaceLocations,
 } from "@/services/marketplace-api";
 import { getPublicFeed, type PublicSocialPost } from "@/services/social-feed-api";
-import { FeedPostCard } from "@/components/feed-post-card";
+import { ExploreGridTile } from "@/components/feed-post-card";
 
 export const Route = createFileRoute("/")({
   head: () =>
@@ -94,14 +94,14 @@ function Home() {
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-ink/90 via-ink/58 to-ink/10" />
-          <div className="relative z-10 flex min-h-[600px] max-w-2xl flex-col justify-center px-6 py-16 text-primary-foreground sm:min-h-[650px] sm:px-12">
-            <p className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-[.14em] text-primary-foreground/75">
+          <div className="relative z-10 flex min-h-[600px] max-w-2xl flex-col justify-center px-6 py-16 text-white sm:min-h-[650px] sm:px-12">
+            <p className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-[.14em] text-white/75">
               <Sparkles className="size-4 text-brand" /> The creator marketplace
             </p>
             <h1 className="font-display text-5xl font-extrabold leading-[1.04] tracking-normal sm:text-7xl">
               Find the right influencer for your brand
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-7 text-primary-foreground/75 sm:text-lg">
+            <p className="mt-5 max-w-xl text-base leading-7 text-white/75 sm:text-lg">
               Discover creators by niche, city, audience, platform and services—then build
               collaborations anywhere in the world.
             </p>
@@ -118,7 +118,7 @@ function Home() {
                 <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
               </Button>
             </div>
-            <div className="mt-9 flex flex-wrap gap-5 text-xs text-primary-foreground/70">
+            <div className="mt-9 flex flex-wrap gap-5 text-xs text-white/70">
               <span className="flex items-center gap-2">
                 <BadgeCheck className="size-4 text-brand" /> Verified profiles
               </span>
@@ -132,6 +132,28 @@ function Home() {
           </div>
         </div>
       </section>
+
+      {liveFeedPosts.length > 0 && (
+        <section className="page-shell pt-14 pb-4">
+          <SectionHeading
+            eyebrow="Creator x Brand Collabs"
+            title="Latest showcase reels & posts"
+            copy="Fresh brand collaborations and creator reels from across Kerala."
+            action={
+              <Button variant="outline" asChild>
+                <Link to="/feed">
+                  Explore full feed <ArrowRight />
+                </Link>
+              </Button>
+            }
+          />
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {liveFeedPosts.slice(0, 4).map((post) => (
+              <ExploreGridTile key={post.id} post={post} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="page-shell py-20">
         <SectionHeading
@@ -208,7 +230,7 @@ function Home() {
           title="Find creators near you — or anywhere"
           copy="Pick a city to see creators within 50 km, or open the map to explore the world."
         />
-        <div className="grid overflow-hidden rounded-xl bg-ink text-primary-foreground md:grid-cols-[1.1fr_.9fr]">
+        <div className="grid overflow-hidden rounded-xl bg-ink text-white md:grid-cols-[1.1fr_.9fr]">
           <div className="p-7 sm:p-10">
             <div className="flex flex-wrap gap-2">
               {livePlaces.slice(0, 10).map((p, i) => (
@@ -216,7 +238,7 @@ function Home() {
                   key={p.id}
                   to="/discover"
                   search={{ ...emptyDiscover, location: p.id, radius: 50 }}
-                  className={`rounded-full border px-4 py-2 text-sm transition hover:bg-primary-foreground hover:text-ink ${i < 3 ? "border-brand bg-brand text-primary-foreground" : "border-primary-foreground/20"}`}
+                  className={`rounded-full border px-4 py-2 text-sm transition hover:bg-white hover:text-ink ${i < 3 ? "border-brand bg-brand text-white" : "border-white/20"}`}
                 >
                   <MapPin className="mr-1 inline size-3" />
                   {p.city}, {p.countryCode}
@@ -229,7 +251,7 @@ function Home() {
               <p className="font-display text-5xl font-extrabold">
                 {new Set(livePlaces.map((p) => p.countryCode)).size || 5}+ countries
               </p>
-              <p className="mt-2 max-w-xs text-sm text-primary-foreground/80">
+              <p className="mt-2 max-w-xs text-sm text-white/80">
                 Any city, any language, any platform. One place to find the right match.
               </p>
               <Button className="mt-5" variant="secondary" asChild>
@@ -267,27 +289,7 @@ function Home() {
             ))}
           </div>
         )}
-        {liveFeedPosts.length > 0 && (
-          <div className="mt-16">
-            <SectionHeading
-              eyebrow="Creator x Brand Collabs"
-              title="Latest showcase reels & posts"
-              copy="Fresh brand collaborations and creator reels from across Kerala."
-              action={
-                <Button variant="outline" asChild>
-                  <Link to="/feed">
-                    Explore full feed <ArrowRight />
-                  </Link>
-                </Button>
-              }
-            />
-            <div className="grid gap-5 md:grid-cols-3">
-              {liveFeedPosts.slice(0, 3).map((post) => (
-                <FeedPostCard key={post.id} post={post} />
-              ))}
-            </div>
-          </div>
-        )}
+
       </section>
 
       <section className="page-shell py-20">

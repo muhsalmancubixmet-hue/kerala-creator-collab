@@ -48,13 +48,27 @@ export const Route = createFileRoute("/post/$postId")({
     if (!post) throw notFound();
     return post;
   },
-  head: ({ loaderData }) =>
-    pageMeta(
+  head: ({ loaderData }) => {
+    const firstSlide = loaderData?.media_items?.[0];
+    const ogImage =
+      firstSlide?.thumbnail_url ||
+      (firstSlide?.media_type === "IMAGE" ? firstSlide.media_url : undefined);
+    const meta = pageMeta(
       loaderData
         ? `${loaderData.author.display_name} on Influencers.com`
         : "Post not found — Influencers.com",
       loaderData?.caption || "Creator × Brand showcase post on Influencers.com.",
-    ),
+    );
+    if (!ogImage) return meta;
+    return {
+      ...meta,
+      meta: [
+        ...meta.meta,
+        { property: "og:image", content: ogImage },
+        { name: "twitter:image", content: ogImage },
+      ],
+    };
+  },
   component: ScrollFeedPostViewerPage,
   notFoundComponent: () => (
     <Layout>
@@ -171,7 +185,11 @@ function ScrollViewerSlide({
             <video
               ref={videoRef}
               key={activeSlide.id}
-              src={activeSlide.media_url}
+              src={
+                activeSlide.thumbnail_url
+                  ? activeSlide.media_url
+                  : `${activeSlide.media_url}#t=0.5`
+              }
               poster={activeSlide.thumbnail_url || undefined}
               controls
               playsInline
@@ -347,16 +365,35 @@ function ScrollViewerSlide({
             )}
 
             {/* Quick profile links for Author & Collaborators */}
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button size="sm" variant="outline" asChild>
-                <Link to={actorRoute(post.author)}>View {post.author.display_name}</Link>
-              </Button>
-              {post.accepted_collaborators.map((c) => (
-                <Button key={c.user_id} size="sm" variant="outline" asChild>
-                  <Link to={actorRoute(c)}>View {c.display_name}</Link>
-                </Button>
-              ))}
-            </div>
+            {(() => {
+              const creatorActor = [post.author, ...post.accepted_collaborators].find(
+                (a) => a.role === "CREATOR",
+              );
+              const ctaTarget = creatorActor ?? post.author;
+              return (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button size="sm" asChild>
+                    <Link to={actorRoute(ctaTarget)}>
+                      {ctaTarget.role === "CREATOR"
+                        ? "Collaborate / Hire"
+                        : `View ${ctaTarget.display_name}`}
+                    </Link>
+                  </Button>
+                  {ctaTarget.user_id !== post.author.user_id && (
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to={actorRoute(post.author)}>View {post.author.display_name}</Link>
+                    </Button>
+                  )}
+                  {post.accepted_collaborators
+                    .filter((c) => c.user_id !== ctaTarget.user_id)
+                    .map((c) => (
+                      <Button key={c.user_id} size="sm" variant="outline" asChild>
+                        <Link to={actorRoute(c)}>View {c.display_name}</Link>
+                      </Button>
+                    ))}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -390,17 +427,39 @@ function ScrollViewerSlide({
   );
 }
 
+function buildFeedQuery(
+  search: { filter?: string | undefined; sort?: string | undefined; q?: string | undefined },
+  page: number,
+) {
+  return {
+    ...(search.filter === "REEL" ? { type: "REEL" } : {}),
+    ...(search.filter === "IMAGE" ? { type: "IMAGE" } : {}),
+    ...(search.filter === "COLLAB" ? { collab_only: true } : {}),
+    ...(search.q ? { q: search.q } : {}),
+    ...(search.sort === "trending" ? { sort: "trending" as const } : {}),
+    page,
+  };
+}
+
 function ScrollFeedPostViewerPage() {
   const initialPost = Route.useLoaderData();
   const search = Route.useSearch();
   const [feedQueue, setFeedQueue] = useState<PublicSocialPost[]>([initialPost]);
   const [activePostId, setActivePostId] = useState<string>(initialPost.id);
+  const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const scrollRootRef = useRef<HTMLDivElement>(null);
+  const nextPageRef = useRef(2);
+  const loadingMoreRef = useRef(false);
 
   // Reset queue if route param postId changes from external link navigation
   useEffect(() => {
     setFeedQueue([initialPost]);
     setActivePostId(initialPost.id);
+    setHasNext(false);
+    setLoadingMore(false);
+    nextPageRef.current = 2;
+    loadingMoreRef.current = false;
     if (scrollRootRef.current) scrollRootRef.current.scrollTo({ top: 0 });
   }, [initialPost]);
 
@@ -411,21 +470,19 @@ function ScrollFeedPostViewerPage() {
       if (search.filter === "SAVED") {
         const saved = getSessionSavedPosts();
         const rest = saved.filter((p) => p.id !== initialPost.id);
-        if (active) setFeedQueue([initialPost, ...rest]);
+        if (active) {
+          setFeedQueue([initialPost, ...rest]);
+          setHasNext(false);
+        }
         return;
       }
       try {
-        const res = await getPublicFeed({
-          ...(search.filter === "REEL" ? { type: "REEL" } : {}),
-          ...(search.filter === "IMAGE" ? { type: "IMAGE" } : {}),
-          ...(search.filter === "COLLAB" ? { collab_only: true } : {}),
-          ...(search.q ? { q: search.q } : {}),
-          ...(search.sort === "trending" ? { sort: "trending" } : {}),
-          page: 1,
-        });
+        const res = await getPublicFeed(buildFeedQuery(search, 1));
         if (!active) return;
         const others = (res.results || []).filter((p) => p.id !== initialPost.id);
         setFeedQueue([initialPost, ...others]);
+        setHasNext(Boolean(res.next));
+        nextPageRef.current = 2;
       } catch {
         // Single post remains cleanly viewable even if list fails
       }
@@ -435,6 +492,30 @@ function ScrollFeedPostViewerPage() {
       active = false;
     };
   }, [initialPost, search.filter, search.sort, search.q]);
+
+  const loadNextPage = useCallback(async () => {
+    if (search.filter === "SAVED" || !hasNext || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const res = await getPublicFeed(buildFeedQuery(search, nextPageRef.current));
+      nextPageRef.current += 1;
+      setHasNext(Boolean(res.next));
+      const incoming = res.results || [];
+      if (incoming.length > 0) {
+        setFeedQueue((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          const unique = incoming.filter((p) => !seen.has(p.id));
+          return unique.length > 0 ? [...prev, ...unique] : prev;
+        });
+      }
+    } catch {
+      // Keep already-loaded queue intact on transient network error
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [hasNext, search]);
 
   const handleScrolledIntoView = useCallback((postId: string) => {
     setActivePostId(postId);
@@ -450,6 +531,12 @@ function ScrollFeedPostViewerPage() {
     0,
     feedQueue.findIndex((p) => p.id === activePostId),
   );
+
+  useEffect(() => {
+    if (hasNext && currentIdx >= Math.max(0, feedQueue.length - 3)) {
+      void loadNextPage();
+    }
+  }, [currentIdx, feedQueue.length, hasNext, loadNextPage]);
 
   const scrollToOffset = useCallback(
     (delta: number) => {
@@ -525,6 +612,11 @@ function ScrollFeedPostViewerPage() {
               onScrolledIntoView={handleScrolledIntoView}
             />
           ))}
+          {loadingMore && (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              Loading more showcase posts...
+            </p>
+          )}
         </div>
       </section>
     </Layout>

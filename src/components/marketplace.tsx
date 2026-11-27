@@ -18,11 +18,13 @@ import {
   List,
   MapPin,
   Menu,
+  Moon,
   Search,
   Send,
   Share2,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Users,
   Youtube,
 } from "lucide-react";
@@ -30,6 +32,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { useThemeMode } from "@/lib/theme";
 import {
   campaignBudget,
   campaignLocation,
@@ -118,7 +121,7 @@ export function Brand({ light = false }: { light?: boolean }) {
       to="/"
       className={cn(
         "font-display text-xl font-extrabold tracking-normal",
-        light ? "text-primary-foreground" : "text-foreground",
+        light ? "text-white" : "text-foreground",
       )}
       aria-label="Influencers.com home"
     >
@@ -244,6 +247,7 @@ export function SavedCreatorsDrawer() {
 
 export function Navbar() {
   const [open, setOpen] = useState(false);
+  const { isDark, toggleTheme } = useThemeMode();
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
       <div className="page-shell flex h-18 items-center justify-between gap-3">
@@ -263,6 +267,16 @@ export function Navbar() {
           ))}
         </nav>
         <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            title={isDark ? "Switch to Light Mode" : "Switch to Night Mode"}
+            aria-label={isDark ? "Switch to Light Mode" : "Switch to Night Mode"}
+          >
+            {isDark ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4" />}
+          </Button>
           <SavedCreatorsDrawer />
           <Button variant="ghost" size="sm" className="whitespace-nowrap" asChild>
             <a href={`${CREATOR_HUB_URL}/login`}>Log in</a>
@@ -274,7 +288,16 @@ export function Navbar() {
             <Link to="/for-businesses">For Business</Link>
           </Button>
         </div>
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex items-center gap-1.5 lg:hidden">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to Light Mode" : "Switch to Night Mode"}
+          >
+            {isDark ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4" />}
+          </Button>
           <SavedCreatorsDrawer />
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
@@ -322,11 +345,11 @@ export function Navbar() {
 
 export function Footer() {
   return (
-    <footer className="mt-20 border-t border-border bg-ink text-primary-foreground">
+    <footer className="mt-20 border-t border-border bg-ink text-white">
       <div className="page-shell grid gap-10 py-14 md:grid-cols-[1.5fr_1fr_1fr]">
         <div>
           <Brand light />
-          <p className="mt-4 max-w-sm text-sm leading-6 text-primary-foreground/65">
+          <p className="mt-4 max-w-sm text-sm leading-6 text-white/65">
             The visual marketplace for discovering creators and building collaborations anywhere in
             the world.
           </p>
@@ -340,34 +363,34 @@ export function Footer() {
         </div>
         <div>
           <p className="font-bold">Explore</p>
-          <div className="mt-4 grid gap-3 text-sm text-primary-foreground/65">
+          <div className="mt-4 grid gap-3 text-sm text-white/65">
             {nav.slice(0, 3).map((x) => (
-              <Link key={x.to} to={x.to} className="hover:text-primary-foreground">
+              <Link key={x.to} to={x.to} className="hover:text-white">
                 {x.label}
               </Link>
             ))}
-            <a href={`${CREATOR_HUB_URL}/signup`} className="hover:text-primary-foreground">
+            <a href={`${CREATOR_HUB_URL}/signup`} className="hover:text-white">
               Creator Portal
             </a>
-            <a href={`${BUSINESS_HUB_URL}/signup`} className="hover:text-primary-foreground">
+            <a href={`${BUSINESS_HUB_URL}/signup`} className="hover:text-white">
               Business Portal
             </a>
           </div>
         </div>
         <div>
           <p className="font-bold">Made for every market</p>
-          <p className="mt-4 text-sm leading-6 text-primary-foreground/65">
+          <p className="mt-4 text-sm leading-6 text-white/65">
             Dubai · London · New York · Singapore · Kochi
             <br />
             and creators in any city, worldwide.
           </p>
-          <p className="mt-4 text-xs text-primary-foreground/45">
+          <p className="mt-4 text-xs text-white/45">
             Connecting brands with verified local and global creator voices.
           </p>
         </div>
       </div>
-      <div className="border-t border-primary-foreground/10">
-        <div className="page-shell flex flex-col gap-2 py-5 text-xs text-primary-foreground/45 sm:flex-row sm:justify-between">
+      <div className="border-t border-white/10">
+        <div className="page-shell flex flex-col gap-2 py-5 text-xs text-white/45 sm:flex-row sm:justify-between">
           <span>© 2026 Influencers.com</span>
           <span>Privacy · Terms · Community guidelines</span>
         </div>

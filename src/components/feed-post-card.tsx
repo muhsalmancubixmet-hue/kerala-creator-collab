@@ -118,7 +118,7 @@ export function ExploreGridTile({
             />
           ) : (
             <video
-              src={firstSlide.media_url}
+              src={`${firstSlide.media_url}#t=0.5`}
               muted
               playsInline
               preload="metadata"

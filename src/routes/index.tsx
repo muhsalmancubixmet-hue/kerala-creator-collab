@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequestHost } from "@tanstack/react-start/server";
 import { ArrowRight, BadgeCheck, MapPin, Sparkles, Star, Users } from "lucide-react";
 import hero from "@/assets/creator-studio-hero.jpg";
 import { Button } from "@/components/ui/button";
@@ -16,6 +18,7 @@ import {
   emptyDiscover,
   CREATOR_HUB_URL,
 } from "@/components/marketplace";
+import { StandardCreatorPortfolio } from "@/components/standard-portfolio";
 import type { Creator, Campaign, Category, Place } from "@/types/marketplace";
 import {
   getMarketplaceCampaigns,
@@ -23,18 +26,75 @@ import {
   getMarketplaceCategories,
   getMarketplaceLocations,
 } from "@/services/marketplace-api";
+import { resolvePublicPortfolio, type PublicPortfolioData } from "@/services/portfolio-api";
 import { getPublicFeed, type PublicSocialPost } from "@/services/social-feed-api";
 import { ExploreGridTile } from "@/components/feed-post-card";
 import { useMarketplaceAuth } from "@/lib/auth";
+import { resolvePortfolioHost } from "@/lib/portfolio-host";
+
+const getIncomingHost = createServerFn({ method: "GET" }).handler(() => {
+  return getRequestHost({ xForwardedHost: true });
+});
+
+async function resolveCurrentHost(): Promise<string> {
+  if (typeof window !== "undefined") {
+    return window.location.host;
+  }
+  return await getIncomingHost();
+}
 
 export const Route = createFileRoute("/")({
-  head: () =>
-    pageMeta(
-      "Influencers.com — Find the right creators",
-      "Discover trusted influencers by niche, location, audience, platform and services.",
-    ),
-  component: Home,
+  loader: async (): Promise<{ portfolio: PublicPortfolioData } | null> => {
+    const incomingHost = await resolveCurrentHost();
+    const resolved = resolvePortfolioHost(incomingHost);
+    if (resolved.mode !== "subdomain") {
+      return null;
+    }
+    const portfolio = await resolvePublicPortfolio({ domain: resolved.host });
+    if (!portfolio) {
+      throw notFound();
+    }
+    return { portfolio };
+  },
+  head: ({ loaderData }) =>
+    loaderData?.portfolio
+      ? pageMeta(
+          `${loaderData.portfolio.title || loaderData.portfolio.creator.name} — Influencers.com`,
+          loaderData.portfolio.tagline ||
+            loaderData.portfolio.creator.bio ||
+            "Standardized creator portfolio powered by Influencers.com.",
+        )
+      : pageMeta(
+          "Influencers.com — Find the right creators",
+          "Discover trusted influencers by niche, location, audience, platform and services.",
+        ),
+  component: IndexRoute,
+  notFoundComponent: () => (
+    <Layout>
+      <div className="page-shell grid min-h-[60vh] place-items-center text-center">
+        <div>
+          <h1 className="font-display text-4xl font-bold">Portfolio not found</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            This creator portfolio is unpublished or does not exist.
+          </p>
+          <Button className="mt-6" asChild>
+            <Link to="/discover" search={emptyDiscover}>
+              Discover creators
+            </Link>
+          </Button>
+        </div>
+      </div>
+    </Layout>
+  ),
 });
+
+function IndexRoute() {
+  const loaderData = Route.useLoaderData();
+  if (loaderData?.portfolio) {
+    return <StandardCreatorPortfolio data={loaderData.portfolio} />;
+  }
+  return <Home />;
+}
 
 function Home() {
   const { user, openTargetPortalWithSSO } = useMarketplaceAuth();

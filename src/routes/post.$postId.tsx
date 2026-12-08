@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowLeft,
@@ -29,13 +29,11 @@ import {
 import { RenderCaptionWithMentions, actorRoute } from "@/components/feed-post-card";
 import { Navbar, pageMeta } from "@/components/marketplace";
 import { SocialPlatformLinks } from "@/components/social-icons";
+import { useMarketplaceAuth } from "@/lib/auth";
 import {
   formatPublicTimestamp,
   getPublicFeed,
   getPublicPostDetail,
-  getSessionSavedPosts,
-  isSessionPostSaved,
-  toggleAndPersistPostSave,
   trackPublicPostMetric,
   type PublicSocialPost,
 } from "@/services/social-feed-api";
@@ -109,14 +107,18 @@ function ScrollViewerSlide({
   scrollRoot: HTMLDivElement | null;
   onScrolledIntoView: (postId: string) => void;
 }) {
+  const navigate = useNavigate();
+  const { savedPosts, savedPostIds, toggleSavePost, requireAuth } = useMarketplaceAuth();
   const containerRef = useRef<HTMLDivElement>(null);
   const desktopVideoRef = useRef<HTMLVideoElement>(null);
   const mobileVideoRef = useRef<HTMLVideoElement>(null);
   const [slideIdx, setSlideIdx] = useState(0);
   const [muted, setMuted] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [saved, setSaved] = useState(() => post.is_saved || isSessionPostSaved(post.id));
+  const saved = savedPostIds.has(post.id);
+  const matchedSaved = savedPosts.find((p) => p.id === post.id);
   const [savesCount, setSavesCount] = useState(post.saves_count);
+  const displaySavesCount = matchedSaved ? matchedSaved.saves_count : savesCount;
   const [viewsCount, setViewsCount] = useState(post.views_count);
   const [sharesCount, setSharesCount] = useState(post.shares_count);
   const viewTrackedRef = useRef(false);
@@ -173,13 +175,17 @@ function ScrollViewerSlide({
   }, [isActive, slideIdx, muted]);
 
   const handleToggleSave = async () => {
-    const optimistic = !saved;
-    setSaved(optimistic);
-    setSavesCount((c) => Math.max(0, c + (optimistic ? 1 : -1)));
-    const { nowSaved, savesCount: confirmedCount } = await toggleAndPersistPostSave(post);
-    setSaved(nowSaved);
-    setSavesCount(confirmedCount);
-    toast.success(nowSaved ? "Post saved to your bookmarks" : "Removed from saved posts");
+    const res = await toggleSavePost(post);
+    if (res) {
+      setSavesCount(res.saves_count);
+    }
+  };
+
+  const handleConnectClick = () => {
+    setDetailsOpen(false);
+    requireAuth("Sign in to connect or hire creators.", () => {
+      void navigate({ to: actorRoute(ctaTarget) });
+    });
   };
 
   const handleShare = async () => {
@@ -336,7 +342,7 @@ function ScrollViewerSlide({
             <span className="grid size-10 place-items-center rounded-full bg-black/45 backdrop-blur-md transition active:scale-95">
               <Bookmark className={`size-5 ${saved ? "fill-brand text-brand" : ""}`} />
             </span>
-            <span>{savesCount}</span>
+            <span>{displaySavesCount}</span>
           </button>
 
           {post.external_links && post.external_links.length > 0 && (
@@ -378,12 +384,13 @@ function ScrollViewerSlide({
               </div>
             </Link>
 
-            <Link
-              to={actorRoute(ctaTarget)}
+            <button
+              type="button"
+              onClick={handleConnectClick}
               className="rounded-md border border-white/40 bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md hover:bg-brand hover:border-brand"
             >
               {ctaTarget.role === "CREATOR" ? "Collaborate" : "View Brand"}
-            </Link>
+            </button>
           </div>
 
           {post.caption && (
@@ -592,12 +599,10 @@ function ScrollViewerSlide({
 
               {/* Quick Collaborate & Profile CTAs */}
               <div className="flex flex-wrap gap-2 pt-2">
-                <Button size="sm" asChild>
-                  <Link to={actorRoute(ctaTarget)}>
-                    {ctaTarget.role === "CREATOR"
-                      ? "Collaborate / Hire"
-                      : `View ${ctaTarget.display_name}`}
-                  </Link>
+                <Button size="sm" onClick={handleConnectClick}>
+                  {ctaTarget.role === "CREATOR"
+                    ? "Collaborate / Hire"
+                    : `View ${ctaTarget.display_name}`}
                 </Button>
                 {ctaTarget.user_id !== post.author.user_id && (
                   <Button size="sm" variant="outline" asChild>
@@ -636,7 +641,7 @@ function ScrollViewerSlide({
                 onClick={() => void handleToggleSave()}
               >
                 <Bookmark className={`size-4 ${saved ? "fill-current" : ""}`} />
-                {saved ? "Saved" : "Save"} ({savesCount})
+                {saved ? "Saved" : "Save"} ({displaySavesCount})
               </Button>
             </div>
           </div>
@@ -706,14 +711,12 @@ function ScrollViewerSlide({
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span>{viewsCount} views</span>
                 <span>{sharesCount} shares</span>
-                <span>{savesCount} saves</span>
+                <span>{displaySavesCount} saves</span>
               </div>
-              <Button size="sm" asChild>
-                <Link to={actorRoute(ctaTarget)}>
-                  {ctaTarget.role === "CREATOR"
-                    ? "Collaborate / Hire"
-                    : `View ${ctaTarget.display_name}`}
-                </Link>
+              <Button size="sm" onClick={handleConnectClick}>
+                {ctaTarget.role === "CREATOR"
+                  ? "Collaborate / Hire"
+                  : `View ${ctaTarget.display_name}`}
               </Button>
             </div>
           </div>
@@ -739,6 +742,9 @@ function buildFeedQuery(
 
 function ScrollFeedPostViewerPage() {
   const initialPost = Route.useLoaderData();
+  const { savedPosts, isAuthenticated } = useMarketplaceAuth();
+  const savedPostsRef = useRef(savedPosts);
+  savedPostsRef.current = savedPosts;
   const search = Route.useSearch();
   const filterVal = search.filter;
   const sortVal = search.sort;
@@ -774,8 +780,7 @@ function ScrollFeedPostViewerPage() {
     let active = true;
     const loadQueue = async () => {
       if (filterVal === "SAVED") {
-        const saved = getSessionSavedPosts();
-        const rest = saved.filter((p) => p.id !== initialPost.id);
+        const rest = savedPostsRef.current.filter((p) => p.id !== initialPost.id);
         if (active) {
           setFeedQueue([initialPost, ...rest]);
           setHasNext(false);
@@ -799,7 +804,7 @@ function ScrollFeedPostViewerPage() {
     return () => {
       active = false;
     };
-  }, [initialPost, filterVal, sortVal, queryVal]);
+  }, [initialPost, filterVal, sortVal, queryVal, isAuthenticated]);
 
   const loadNextPage = useCallback(async () => {
     if (filterVal === "SAVED" || !hasNext || loadingMoreRef.current) return;

@@ -23,6 +23,7 @@ import {
 } from "@/components/marketplace";
 import type { Creator } from "@/types/marketplace";
 import { getMarketplaceCreators } from "@/services/marketplace-api";
+import { useMarketplaceAuth } from "@/lib/auth";
 const benefits = [
   {
     icon: BadgeCheck,
@@ -64,6 +65,7 @@ export const Route = createFileRoute("/for-influencers")({
   component: Influencers,
 });
 function Influencers() {
+  const { user, openTargetPortalWithSSO } = useMarketplaceAuth();
   const [featured, setFeatured] = useState<Creator | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -111,11 +113,21 @@ function Influencers() {
               Build a professional profile, showcase your best work and let businesses discover what
               makes your voice different.
             </p>
-            <Button size="lg" className="mt-8" asChild>
-              <a href={`${CREATOR_HUB_URL}/signup`}>
-                Create Your Influencer Profile <ArrowRight />
-              </a>
-            </Button>
+            {user?.role === "CREATOR" ? (
+              <Button
+                size="lg"
+                className="mt-8"
+                onClick={() => void openTargetPortalWithSSO("creator", "/")}
+              >
+                Open Creator Hub <ArrowRight />
+              </Button>
+            ) : (
+              <Button size="lg" className="mt-8" asChild>
+                <a href={`${CREATOR_HUB_URL}/signup`}>
+                  Create Your Influencer Profile <ArrowRight />
+                </a>
+              </Button>
+            )}
             <p className="mt-3 text-xs text-muted-foreground">
               Free to create · Publish in minutes
             </p>
@@ -205,9 +217,20 @@ function Influencers() {
               Create your free public creator profile today.
             </p>
           </div>
-          <Button size="lg" variant="secondary" className="mt-6 lg:mt-0" asChild>
-            <a href={`${CREATOR_HUB_URL}/signup`}>Create Your Influencer Profile</a>
-          </Button>
+          {user?.role === "CREATOR" ? (
+            <Button
+              size="lg"
+              variant="secondary"
+              className="mt-6 lg:mt-0"
+              onClick={() => void openTargetPortalWithSSO("creator", "/")}
+            >
+              Open Creator Hub
+            </Button>
+          ) : (
+            <Button size="lg" variant="secondary" className="mt-6 lg:mt-0" asChild>
+              <a href={`${CREATOR_HUB_URL}/signup`}>Create Your Influencer Profile</a>
+            </Button>
+          )}
         </div>
       </section>
     </Layout>

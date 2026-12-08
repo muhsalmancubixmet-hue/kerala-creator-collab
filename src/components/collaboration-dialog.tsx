@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Send, Loader2, Sparkles, Building, Mail, Phone, User, DollarSign } from "lucide-react";
 import { toast } from "sonner";
+import { useMarketplaceAuth } from "@/lib/auth";
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,7 @@ export function CollaborationDialog({
   defaultService,
   defaultPrice,
 }: CollaborationDialogProps) {
+  const { user } = useMarketplaceAuth();
   const [clientName, setClientName] = useState("");
   const [clientEmail, setClientEmail] = useState("");
   const [clientPhone, setClientPhone] = useState("");
@@ -41,6 +43,13 @@ export function CollaborationDialog({
   const [budget, setBudget] = useState(defaultPrice ? String(defaultPrice) : "25000");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open || !user) return;
+    setClientName((prev) => prev || user.display_name || user.first_name || "");
+    setClientEmail((prev) => prev || user.email || "");
+    setCompanyName((prev) => prev || user.company_name || "");
+  }, [open, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

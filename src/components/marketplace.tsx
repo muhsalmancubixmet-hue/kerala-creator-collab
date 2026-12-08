@@ -16,6 +16,7 @@ import {
   Instagram,
   Linkedin,
   List,
+  LogOut,
   MapPin,
   Menu,
   Moon,
@@ -33,6 +34,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useThemeMode } from "@/lib/theme";
+import { useMarketplaceAuth } from "@/lib/auth";
 import {
   campaignBudget,
   campaignLocation,
@@ -141,23 +143,13 @@ const nav = [
 
 export function SavedCreatorsDrawer() {
   const [open, setOpen] = useState(false);
-  const [savedList, setSavedList] = useState<Creator[]>([]);
-
-  useEffect(() => {
-    const sync = () => setSavedList(getSavedCreators());
-    sync();
-    window.addEventListener(SAVED_EVENT, sync);
-    return () => window.removeEventListener(SAVED_EVENT, sync);
-  }, []);
-
-  const handleRemove = (slug: string) => {
-    if (typeof window === "undefined") return;
-    const next = savedList.filter((c) => c.slug !== slug);
-    localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
-    setSavedList(next);
-    window.dispatchEvent(new Event(SAVED_EVENT));
-    toast.info("Removed from saved list");
-  };
+  const {
+    isAuthenticated,
+    savedCreators,
+    toggleSaveCreator,
+    openLoginModal,
+    openTargetPortalWithSSO,
+  } = useMarketplaceAuth();
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -170,48 +162,70 @@ export function SavedCreatorsDrawer() {
         >
           <Bookmark className="size-4 text-brand" />
           <span className="hidden sm:inline">Saved</span>
-          {savedList.length > 0 && (
+          {isAuthenticated && savedCreators.length > 0 && (
             <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-primary-foreground">
-              {savedList.length}
+              {savedCreators.length}
             </span>
           )}
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-full sm:max-w-md flex flex-col justify-between">
+      <SheetContent className="flex w-full flex-col justify-between sm:max-w-md">
         <div>
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2 font-display">
               <Bookmark className="size-5 fill-brand text-brand" />
-              Saved Creators ({savedList.length})
+              Saved Creators ({savedCreators.length})
             </SheetTitle>
           </SheetHeader>
-          <div className="mt-6 space-y-3 overflow-y-auto max-h-[60vh] pr-1">
-            {savedList.length === 0 ? (
+          <div className="mt-6 max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+            {!isAuthenticated ? (
+              <div className="space-y-3 py-12 text-center text-muted-foreground">
+                <Bookmark className="mx-auto mb-2 size-10 text-muted-foreground/30" />
+                <p className="text-sm font-semibold text-foreground">
+                  Sign in to access your saved creators
+                </p>
+                <p className="text-xs">
+                  Save creators across visits and sync your shortlists straight into Business Suite.
+                </p>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setOpen(false);
+                    openLoginModal({
+                      initialPortal: "business",
+                      reason: "Sign in to view and manage your saved creator shortlist.",
+                    });
+                  }}
+                >
+                  Sign in to Continue
+                </Button>
+              </div>
+            ) : savedCreators.length === 0 ? (
               <div className="py-12 text-center text-muted-foreground">
-                <Bookmark className="size-10 mx-auto text-muted-foreground/30 mb-2" />
+                <Bookmark className="mx-auto mb-2 size-10 text-muted-foreground/30" />
                 <p className="text-sm font-medium">Your saved list is empty.</p>
-                <p className="text-xs mt-1">
+                <p className="mt-1 text-xs">
                   Bookmark creators on discover or profile pages to save them here.
                 </p>
               </div>
             ) : (
-              savedList.map((c) => (
+              savedCreators.map((c) => (
                 <div
                   key={c.slug}
                   className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex min-w-0 items-center gap-3">
                     <CreatorPortrait creator={c} className="size-11 shrink-0 rounded-full" />
                     <div className="min-w-0">
                       <Link
                         to="/creator/$slug"
                         params={{ slug: c.slug }}
                         onClick={() => setOpen(false)}
-                        className="font-bold text-sm block truncate hover:text-brand"
+                        className="block truncate text-sm font-bold hover:text-brand"
                       >
                         {c.name}
                       </Link>
-                      <p className="text-xs text-muted-foreground truncate">
+                      <p className="truncate text-xs text-muted-foreground">
                         {c.category} · {c.city || "Kerala"} · {c.followersLabel}
                       </p>
                     </div>
@@ -219,7 +233,7 @@ export function SavedCreatorsDrawer() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => handleRemove(c.slug)}
+                    onClick={() => void toggleSaveCreator(c)}
                     className="text-xs text-muted-foreground hover:text-destructive"
                   >
                     Remove
@@ -230,13 +244,19 @@ export function SavedCreatorsDrawer() {
           </div>
         </div>
 
-        {savedList.length > 0 && (
-          <div className="border-t border-border pt-4 mt-4 space-y-2">
-            <Button className="w-full" asChild>
-              <a href={`${BUSINESS_HUB_URL}/campaigns/new`}>Post Campaign for Saved Creators</a>
+        {isAuthenticated && savedCreators.length > 0 && (
+          <div className="mt-4 space-y-2 border-t border-border pt-4">
+            <Button
+              className="w-full"
+              onClick={() => {
+                setOpen(false);
+                void openTargetPortalWithSSO("business", "/campaigns/new");
+              }}
+            >
+              Post Campaign for Saved Creators
             </Button>
             <p className="text-center text-[11px] text-muted-foreground">
-              Sign into Business Hub to dispatch campaign invitations to all saved creators.
+              Automatically opens Business Suite with your synced shortlist.
             </p>
           </div>
         )}
@@ -248,6 +268,12 @@ export function SavedCreatorsDrawer() {
 export function Navbar() {
   const [open, setOpen] = useState(false);
   const { isDark, toggleTheme } = useThemeMode();
+  const { user, isAuthenticated, openLoginModal, logout, openTargetPortalWithSSO } =
+    useMarketplaceAuth();
+  const portalTarget: "creator" | "business" =
+    user?.role === "BUSINESS" ? "business" : "creator";
+  const portalLabel = user?.role === "BUSINESS" ? "Business Suite" : "Creator Hub";
+
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-[84rem] items-center justify-between gap-2 px-4 sm:h-18 sm:px-6">
@@ -278,15 +304,58 @@ export function Navbar() {
             {isDark ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4" />}
           </Button>
           <SavedCreatorsDrawer />
-          <Button variant="ghost" size="sm" className="whitespace-nowrap px-2.5" asChild>
-            <a href={`${CREATOR_HUB_URL}/login`}>Log in</a>
-          </Button>
-          <Button variant="outline" size="sm" className="whitespace-nowrap px-3" asChild>
-            <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
-          </Button>
-          <Button size="sm" className="whitespace-nowrap px-3.5" asChild>
-            <Link to="/for-businesses">For Business</Link>
-          </Button>
+          {isAuthenticated && user ? (
+            <>
+              <div className="flex items-center gap-2 rounded-full border border-border bg-secondary/50 py-1 pl-1.5 pr-2.5">
+                <img
+                  src={
+                    user.avatar_url ||
+                    `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`
+                  }
+                  alt={user.display_name}
+                  className="size-6 rounded-full object-cover"
+                />
+                <span className="max-w-28 truncate text-xs font-bold">{user.display_name}</span>
+              </div>
+              {user.role !== "STAFF" && user.role !== "SUPER_ADMIN" && (
+                <Button
+                  size="sm"
+                  className="whitespace-nowrap px-3"
+                  onClick={() => void openTargetPortalWithSSO(portalTarget, "/")}
+                >
+                  Open {portalLabel}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={logout}
+                title="Sign out"
+                aria-label="Sign out"
+              >
+                <LogOut className="size-4" />
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="whitespace-nowrap px-2.5"
+                onClick={() => openLoginModal({ initialPortal: "business" })}
+              >
+                Log in
+              </Button>
+              <Button variant="outline" size="sm" className="whitespace-nowrap px-3" asChild>
+                <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
+              </Button>
+              <Button size="sm" className="whitespace-nowrap px-3.5" asChild>
+                <Link to="/for-businesses">For Business</Link>
+              </Button>
+            </>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1 xl:hidden sm:gap-1.5">
           <Button
@@ -306,7 +375,7 @@ export function Navbar() {
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent className="w-[88vw] max-w-sm border-l-border overflow-y-auto">
+            <SheetContent className="w-[88vw] max-w-sm overflow-y-auto border-l-border">
               <SheetHeader>
                 <SheetTitle>
                   <Brand />
@@ -326,15 +395,60 @@ export function Navbar() {
                 ))}
               </nav>
               <div className="mt-6 grid gap-2.5">
-                <Button asChild onClick={() => setOpen(false)}>
-                  <Link to="/for-businesses">For Business</Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
-                </Button>
-                <Button variant="ghost" asChild>
-                  <a href={`${CREATOR_HUB_URL}/login`}>Log in</a>
-                </Button>
+                {isAuthenticated && user ? (
+                  <>
+                    <div className="flex items-center gap-2.5 rounded-lg border border-border bg-secondary/40 p-3">
+                      <img
+                        src={
+                          user.avatar_url ||
+                          `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`
+                        }
+                        alt={user.display_name}
+                        className="size-9 rounded-full object-cover"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold">{user.display_name}</p>
+                        <p className="text-[11px] text-muted-foreground">{user.role}</p>
+                      </div>
+                    </div>
+                    {user.role !== "STAFF" && user.role !== "SUPER_ADMIN" && (
+                      <Button
+                        onClick={() => {
+                          setOpen(false);
+                          void openTargetPortalWithSSO(portalTarget, "/");
+                        }}
+                      >
+                        Open {portalLabel}
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setOpen(false);
+                        logout();
+                      }}
+                    >
+                      <LogOut className="size-4" /> Sign out
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      onClick={() => {
+                        setOpen(false);
+                        openLoginModal({ initialPortal: "business" });
+                      }}
+                    >
+                      Log in (Creator / Business)
+                    </Button>
+                    <Button variant="outline" asChild>
+                      <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
+                    </Button>
+                    <Button variant="ghost" asChild onClick={() => setOpen(false)}>
+                      <Link to="/for-businesses">For Business</Link>
+                    </Button>
+                  </>
+                )}
               </div>
             </SheetContent>
           </Sheet>
@@ -490,22 +604,12 @@ function PlatformIcon({ name }: { name: string }) {
 }
 
 export function CreatorCard({ creator, compact = false }: { creator: Creator; compact?: boolean }) {
-  const [saved, setSaved] = useState(() => {
-    return getSavedCreators().some((c) => c.slug === creator.slug);
-  });
-
-  useEffect(() => {
-    const sync = () => setSaved(getSavedCreators().some((c) => c.slug === creator.slug));
-    window.addEventListener(SAVED_EVENT, sync);
-    return () => window.removeEventListener(SAVED_EVENT, sync);
-  }, [creator.slug]);
+  const { isAuthenticated, savedCreatorSlugs, toggleSaveCreator } = useMarketplaceAuth();
+  const cleanSlug = (creator.handle || creator.slug || "").replace(/^@/, "").toLowerCase();
+  const saved = isAuthenticated && savedCreatorSlugs.has(cleanSlug);
 
   const handleToggleSave = () => {
-    const isNowSaved = toggleSavedCreator(creator);
-    setSaved(isNowSaved);
-    toast.success(
-      isNowSaved ? `Saved ${creator.name} to shortlist` : `Removed ${creator.name} from saved`,
-    );
+    void toggleSaveCreator(creator);
   };
 
   if (compact)

@@ -25,6 +25,7 @@ import {
 } from "@/services/marketplace-api";
 import { getPublicFeed, type PublicSocialPost } from "@/services/social-feed-api";
 import { ExploreGridTile } from "@/components/feed-post-card";
+import { useMarketplaceAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/")({
   head: () =>
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
+  const { user, openTargetPortalWithSSO } = useMarketplaceAuth();
   const [liveCreators, setLiveCreators] = useState<Creator[]>([]);
   const [liveCampaigns, setLiveCampaigns] = useState<Campaign[]>([]);
   const [liveCategories, setLiveCategories] = useState<Category[]>([]);
@@ -114,9 +116,25 @@ function Home() {
                   Discover Influencers <ArrowRight />
                 </Link>
               </Button>
-              <Button size="lg" variant="footer" asChild>
-                <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
-              </Button>
+              {user ? (
+                <Button
+                  size="lg"
+                  variant="footer"
+                  onClick={() =>
+                    void openTargetPortalWithSSO(
+                      user.role === "BUSINESS" ? "business" : "creator",
+                      "/",
+                    )
+                  }
+                >
+                  {user.role === "BUSINESS" ? "Open Business Suite" : "Open Creator Hub"}{" "}
+                  <ArrowRight />
+                </Button>
+              ) : (
+                <Button size="lg" variant="footer" asChild>
+                  <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
+                </Button>
+              )}
             </div>
             <div className="mt-9 flex flex-wrap gap-5 text-xs text-white/70">
               <span className="flex items-center gap-2">

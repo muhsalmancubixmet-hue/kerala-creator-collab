@@ -5,11 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ExploreGridTile } from "@/components/feed-post-card";
 import { Layout, SectionHeading, pageMeta } from "@/components/marketplace";
-import {
-  getPublicFeed,
-  getSessionSavedPosts,
-  type PublicSocialPost,
-} from "@/services/social-feed-api";
+import { useMarketplaceAuth } from "@/lib/auth";
+import { getPublicFeed, type PublicSocialPost } from "@/services/social-feed-api";
 
 export const Route = createFileRoute("/feed")({
   head: () =>
@@ -21,6 +18,7 @@ export const Route = createFileRoute("/feed")({
 });
 
 function ExploreFeedPage() {
+  const { isAuthenticated, savedPosts, openLoginModal } = useMarketplaceAuth();
   const [filter, setFilter] = useState<"ALL" | "REEL" | "IMAGE" | "COLLAB" | "SAVED">("ALL");
   const [sort, setSort] = useState<"recent" | "trending">("recent");
   const [search, setSearch] = useState("");
@@ -33,7 +31,7 @@ function ExploreFeedPage() {
   const loadFeed = useCallback(
     async (targetPage: number, append: boolean) => {
       if (filter === "SAVED") {
-        setPosts(getSessionSavedPosts());
+        setPosts(isAuthenticated ? savedPosts : []);
         setHasNext(false);
         setLoading(false);
         return;
@@ -61,7 +59,7 @@ function ExploreFeedPage() {
         setLoadingMore(false);
       }
     },
-    [filter, sort, search],
+    [filter, sort, search, isAuthenticated, savedPosts],
   );
 
   useEffect(() => {
@@ -164,9 +162,25 @@ function ExploreFeedPage() {
               <h3 className="mt-3 font-display text-xl font-bold">No showcase posts found</h3>
               <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
                 {filter === "SAVED"
-                  ? "Tap Save on any Reel or Collab Post to bookmark it here for this session."
+                  ? isAuthenticated
+                    ? "Tap Save on any Reel or Collab Post to bookmark it here to your account."
+                    : "Sign in to view and manage your saved reels and collaborations."
                   : "Creators and Brands publishing from Creator Hub (8080) or Business Suite (8083) appear here instantly."}
               </p>
+              {filter === "SAVED" && !isAuthenticated && (
+                <Button
+                  size="sm"
+                  className="mt-4"
+                  onClick={() =>
+                    openLoginModal({
+                      initialPortal: "business",
+                      reason: "Sign in to view your bookmarked reels & posts.",
+                    })
+                  }
+                >
+                  Sign in to View Saved
+                </Button>
+              )}
             </div>
           ) : (
             <>

@@ -26,7 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { Campaign } from "@/types/marketplace";
 import { campaignBudget, campaignLocation } from "@/data/marketplace";
-import { CREATOR_HUB_URL } from "@/components/marketplace";
+import { useMarketplaceAuth } from "@/lib/auth";
 
 interface CampaignDetailDialogProps {
   campaign: Campaign | null;
@@ -35,12 +35,12 @@ interface CampaignDetailDialogProps {
 }
 
 export function CampaignDetailDialog({ campaign, open, onOpenChange }: CampaignDetailDialogProps) {
+  const { openTargetPortalWithSSO } = useMarketplaceAuth();
   if (!campaign) return null;
 
   const handleApply = () => {
-    // Best-practice SaaS redirection: Send creator to their authenticated workspace application flow
-    const applyUrl = `${CREATOR_HUB_URL}/campaigns/${campaign.id}/apply`;
-    window.location.href = applyUrl;
+    onOpenChange(false);
+    void openTargetPortalWithSSO("creator", `/campaigns/${campaign.id}/apply`);
   };
 
   const handleShare = () => {

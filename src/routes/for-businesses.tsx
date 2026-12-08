@@ -26,6 +26,7 @@ import {
 } from "@/components/marketplace";
 import type { Creator } from "@/types/marketplace";
 import { getMarketplaceCreators } from "@/services/marketplace-api";
+import { useMarketplaceAuth } from "@/lib/auth";
 const steps = [
   { icon: Search, title: "Find creators", copy: "Search a curated creator community." },
   {
@@ -55,6 +56,7 @@ export const Route = createFileRoute("/for-businesses")({
   component: Business,
 });
 function Business() {
+  const { user, openTargetPortalWithSSO } = useMarketplaceAuth();
   const [liveCreators, setLiveCreators] = useState<Creator[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -103,9 +105,19 @@ function Business() {
                 Find Influencers <ArrowRight />
               </Link>
             </Button>
-            <Button size="lg" variant="outline" asChild>
-              <a href={`${BUSINESS_HUB_URL}/signup`}>Create Business Account</a>
-            </Button>
+            {user?.role === "BUSINESS" ? (
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => void openTargetPortalWithSSO("business", "/")}
+              >
+                Open Business Suite <ArrowRight />
+              </Button>
+            ) : (
+              <Button size="lg" variant="outline" asChild>
+                <a href={`${BUSINESS_HUB_URL}/signup`}>Create Business Account</a>
+              </Button>
+            )}
           </div>
           <div className="mt-8 flex gap-8 text-sm">
             <span>
@@ -190,9 +202,19 @@ function Business() {
           <p className="mt-4 text-primary-foreground/65">
             Find it today with a free business profile.
           </p>
-          <Button className="mt-7" variant="secondary" asChild>
-            <a href={`${BUSINESS_HUB_URL}/signup`}>Create Business Account</a>
-          </Button>
+          {user?.role === "BUSINESS" ? (
+            <Button
+              className="mt-7"
+              variant="secondary"
+              onClick={() => void openTargetPortalWithSSO("business", "/")}
+            >
+              Open Business Suite <ArrowRight />
+            </Button>
+          ) : (
+            <Button className="mt-7" variant="secondary" asChild>
+              <a href={`${BUSINESS_HUB_URL}/signup`}>Create Business Account</a>
+            </Button>
+          )}
         </div>
       </section>
     </Layout>

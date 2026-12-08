@@ -26,10 +26,8 @@ import {
   SectionHeading,
   pageMeta,
   emptyDiscover,
-  toggleSavedCreator,
-  getSavedCreators,
-  SAVED_EVENT,
 } from "@/components/marketplace";
+import { useMarketplaceAuth } from "@/lib/auth";
 import { formatMoney, placeLabel } from "@/data/marketplace";
 import type { Creator } from "@/types/marketplace";
 import {
@@ -81,6 +79,7 @@ export const Route = createFileRoute("/creator/$slug")({
 
 function Profile() {
   const c = Route.useLoaderData();
+  const { user, savedCreatorSlugs, toggleSaveCreator, requireAuth } = useMarketplaceAuth();
   const [collabOpen, setCollabOpen] = useState(false);
   const [mediaKitOpen, setMediaKitOpen] = useState(false);
   const [requesterName, setRequesterName] = useState("");
@@ -90,18 +89,20 @@ function Profile() {
   const [selectedPrice, setSelectedPrice] = useState<number | null | undefined>();
   const [similar, setSimilar] = useState<Creator[]>([]);
   const [socialPosts, setSocialPosts] = useState<PublicSocialPost[]>([]);
-  const [saved, setSaved] = useState(() => getSavedCreators().some((x) => x.slug === c.slug));
-
-  useEffect(() => {
-    const sync = () => setSaved(getSavedCreators().some((x) => x.slug === c.slug));
-    window.addEventListener(SAVED_EVENT, sync);
-    return () => window.removeEventListener(SAVED_EVENT, sync);
-  }, [c.slug]);
+  const saved = savedCreatorSlugs.has(c.slug);
 
   const handleToggleSave = () => {
-    const isNowSaved = toggleSavedCreator(c);
-    setSaved(isNowSaved);
-    toast.success(isNowSaved ? `Saved ${c.name} to shortlist` : `Removed ${c.name} from saved`);
+    void toggleSaveCreator(c);
+  };
+
+  const handleOpenMediaKit = () => {
+    requireAuth("Sign in to request this creator's media kit & rate card.", () => {
+      if (user) {
+        setRequesterName((prev) => prev || user.display_name || "");
+        setRequesterEmail((prev) => prev || user.email || "");
+      }
+      setMediaKitOpen(true);
+    });
   };
 
   const handleMediaKitSubmit = async (e: React.FormEvent) => {
@@ -153,9 +154,11 @@ function Profile() {
   };
 
   const handleOpenCollab = (serviceName?: string, price?: number | null) => {
-    setSelectedService(serviceName);
-    setSelectedPrice(price);
-    setCollabOpen(true);
+    requireAuth("Sign in to hire or collaborate with creators.", () => {
+      setSelectedService(serviceName);
+      setSelectedPrice(price);
+      setCollabOpen(true);
+    });
   };
 
   return (
@@ -471,7 +474,7 @@ function Profile() {
               Download {c.name}'s media kit for audience and campaign details.
             </p>
           </div>
-          <Button variant="secondary" onClick={() => setMediaKitOpen(true)}>
+          <Button variant="secondary" onClick={handleOpenMediaKit}>
             <Download /> Request Media Kit
           </Button>
         </div>

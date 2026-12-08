@@ -4,13 +4,12 @@ import { PlusCircle, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   CampaignCard,
-  EmptyState,
   ErrorState,
   Layout,
   LoadingSkeleton,
   pageMeta,
-  BUSINESS_HUB_URL,
 } from "@/components/marketplace";
+import { useMarketplaceAuth } from "@/lib/auth";
 import { countries } from "@/data/marketplace";
 import type { Campaign, Category } from "@/types/marketplace";
 import { getMarketplaceCampaigns, getMarketplaceCategories } from "@/services/marketplace-api";
@@ -25,6 +24,7 @@ export const Route = createFileRoute("/campaigns")({
 });
 
 function Campaigns() {
+  const { openTargetPortalWithSSO } = useMarketplaceAuth();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [country, setCountry] = useState("");
@@ -89,10 +89,12 @@ function Campaigns() {
               </p>
             </div>
             <div className="shrink-0">
-              <Button size="lg" className="w-full sm:w-auto" asChild>
-                <a href={`${BUSINESS_HUB_URL}/campaigns/new`}>
-                  <PlusCircle className="size-4 mr-2" /> Post an Opportunity
-                </a>
+              <Button
+                size="lg"
+                className="w-full sm:w-auto"
+                onClick={() => void openTargetPortalWithSSO("business", "/campaigns/new")}
+              >
+                <PlusCircle className="mr-2 size-4" /> Post an Opportunity
               </Button>
             </div>
           </div>

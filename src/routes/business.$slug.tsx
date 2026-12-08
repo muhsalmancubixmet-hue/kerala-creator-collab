@@ -2,7 +2,8 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { BadgeCheck, Building2, MapPin, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FeedPostCard } from "@/components/feed-post-card";
-import { BUSINESS_HUB_URL, Layout, SectionHeading, pageMeta } from "@/components/marketplace";
+import { Layout, SectionHeading, pageMeta } from "@/components/marketplace";
+import { useMarketplaceAuth } from "@/lib/auth";
 import { getPublicBusinessShowcase } from "@/services/social-feed-api";
 
 export const Route = createFileRoute("/business/$slug")({
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/business/$slug")({
 function BusinessShowcasePage() {
   const data = Route.useLoaderData();
   const { business, results: posts } = data;
+  const { openTargetPortalWithSSO } = useMarketplaceAuth();
 
   return (
     <Layout>
@@ -74,10 +76,8 @@ function BusinessShowcasePage() {
             </div>
           </div>
 
-          <Button asChild>
-            <a href={`${BUSINESS_HUB_URL}/posts`} target="_blank" rel="noreferrer">
-              Manage Brand Posts
-            </a>
+          <Button onClick={() => void openTargetPortalWithSSO("business", "/posts")}>
+            Manage Brand Posts
           </Button>
         </div>
       </section>

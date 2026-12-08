@@ -23,11 +23,10 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useMarketplaceAuth } from "@/lib/auth";
 import { SocialPlatformLinks } from "@/components/social-icons";
 import {
   formatPublicTimestamp,
-  isSessionPostSaved,
-  toggleAndPersistPostSave,
   trackPublicPostMetric,
   type PublicActorCard,
   type PublicSocialPost,
@@ -191,13 +190,18 @@ export function FeedPostCard({
   post: PublicSocialPost;
   onSaveChanged?: (() => void) | undefined;
 }) {
+  const { isAuthenticated, savedPostIds, toggleSavePost } = useMarketplaceAuth();
   const [slideIdx, setSlideIdx] = useState(0);
-  const [saved, setSaved] = useState(() => post.is_saved || isSessionPostSaved(post.id));
+  const [saved, setSaved] = useState(() => post.is_saved || savedPostIds.has(post.id));
   const [savesCount, setSavesCount] = useState(post.saves_count);
   const [viewsCount, setViewsCount] = useState(post.views_count);
   const [sharesCount, setSharesCount] = useState(post.shares_count);
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewTrackedRef = useRef(false);
+
+  useEffect(() => {
+    setSaved(isAuthenticated ? savedPostIds.has(post.id) || post.is_saved : false);
+  }, [isAuthenticated, savedPostIds, post.id, post.is_saved]);
 
   const slides = post.media_items || [];
   const activeSlide = slides[slideIdx] || slides[0];
@@ -226,13 +230,10 @@ export function FeedPostCard({
   }, [post.id, slideIdx]);
 
   const handleToggleSave = async () => {
-    const optimistic = !saved;
-    setSaved(optimistic);
-    setSavesCount((c) => Math.max(0, c + (optimistic ? 1 : -1)));
-    const { nowSaved, savesCount: confirmedCount } = await toggleAndPersistPostSave(post);
-    setSaved(nowSaved);
-    setSavesCount(confirmedCount);
-    toast.success(nowSaved ? "Post saved to your bookmarks" : "Removed from saved posts");
+    const res = await toggleSavePost(post);
+    if (!res) return;
+    setSaved(res.is_saved);
+    setSavesCount(res.saves_count);
     onSaveChanged?.();
   };
 

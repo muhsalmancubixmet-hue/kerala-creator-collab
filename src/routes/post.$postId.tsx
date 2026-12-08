@@ -740,16 +740,26 @@ function buildFeedQuery(
 function ScrollFeedPostViewerPage() {
   const initialPost = Route.useLoaderData();
   const search = Route.useSearch();
+  const filterVal = search.filter;
+  const sortVal = search.sort;
+  const queryVal = search.q;
+
   const [feedQueue, setFeedQueue] = useState<PublicSocialPost[]>([initialPost]);
   const [activePostId, setActivePostId] = useState<string>(initialPost.id);
   const [hasNext, setHasNext] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [scrollRootEl, setScrollRootEl] = useState<HTMLDivElement | null>(null);
+  const activePostIdRef = useRef<string>(initialPost.id);
+  const loadedInitialIdRef = useRef<string>(initialPost.id);
   const nextPageRef = useRef(2);
   const loadingMoreRef = useRef(false);
+  const wheelLockUntilRef = useRef(0);
 
-  // Reset queue cleanly when route param postId changes via navigation
+  // Reset queue only on genuine navigation to a different root postId
   useEffect(() => {
+    if (loadedInitialIdRef.current === initialPost.id) return;
+    loadedInitialIdRef.current = initialPost.id;
+    activePostIdRef.current = initialPost.id;
     setFeedQueue([initialPost]);
     setActivePostId(initialPost.id);
     setHasNext(false);
@@ -759,11 +769,11 @@ function ScrollFeedPostViewerPage() {
     scrollRootEl?.scrollTo({ top: 0 });
   }, [initialPost, scrollRootEl]);
 
-  // Preload first page of matching feed posts so scrolling starts immediately
+  // Preload first page of matching feed posts cleanly using primitive query deps
   useEffect(() => {
     let active = true;
     const loadQueue = async () => {
-      if (search.filter === "SAVED") {
+      if (filterVal === "SAVED") {
         const saved = getSessionSavedPosts();
         const rest = saved.filter((p) => p.id !== initialPost.id);
         if (active) {
@@ -773,28 +783,32 @@ function ScrollFeedPostViewerPage() {
         return;
       }
       try {
-        const res = await getPublicFeed(buildFeedQuery(search, 1));
+        const res = await getPublicFeed(
+          buildFeedQuery({ filter: filterVal, sort: sortVal, q: queryVal }, 1),
+        );
         if (!active) return;
         const others = (res.results || []).filter((p) => p.id !== initialPost.id);
         setFeedQueue([initialPost, ...others]);
         setHasNext(Boolean(res.next));
         nextPageRef.current = 2;
       } catch {
-        // Initial post remains viewable even if feed fetch fails
+        // Initial post remains cleanly viewable even if feed fetch fails
       }
     };
     void loadQueue();
     return () => {
       active = false;
     };
-  }, [initialPost, search]);
+  }, [initialPost, filterVal, sortVal, queryVal]);
 
   const loadNextPage = useCallback(async () => {
-    if (search.filter === "SAVED" || !hasNext || loadingMoreRef.current) return;
+    if (filterVal === "SAVED" || !hasNext || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
-      const res = await getPublicFeed(buildFeedQuery(search, nextPageRef.current));
+      const res = await getPublicFeed(
+        buildFeedQuery({ filter: filterVal, sort: sortVal, q: queryVal }, nextPageRef.current),
+      );
       nextPageRef.current += 1;
       setHasNext(Boolean(res.next));
       const incoming = res.results || [];
@@ -811,14 +825,16 @@ function ScrollFeedPostViewerPage() {
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [hasNext, search]);
+  }, [hasNext, filterVal, sortVal, queryVal]);
 
   const handleScrolledIntoView = useCallback((postId: string) => {
+    activePostIdRef.current = postId;
     setActivePostId(postId);
     if (typeof window !== "undefined") {
       const targetPath = `/post/${postId}${window.location.search}`;
       if (window.location.pathname !== `/post/${postId}`) {
-        window.history.replaceState(null, "", targetPath);
+        // Bypass TanStack History's patched replaceState to keep URL synced without resetting Route.loader
+        History.prototype.replaceState.call(window.history, window.history.state, "", targetPath);
       }
     }
   }, []);
@@ -835,14 +851,28 @@ function ScrollFeedPostViewerPage() {
     }
   }, [currentIdx, feedQueue.length, hasNext, loadNextPage]);
 
+  const scrollToIndex = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.max(0, Math.min(feedQueue.length - 1, targetIdx));
+      const targetPost = feedQueue[clamped];
+      if (!targetPost || !scrollRootEl) return;
+      const el = document.getElementById(`feed-post-${targetPost.id}`);
+      if (el) {
+        scrollRootEl.scrollTo({ top: el.offsetTop, behavior: "smooth" });
+      }
+    },
+    [feedQueue, scrollRootEl],
+  );
+
   const scrollToOffset = useCallback(
     (delta: number) => {
-      const next = feedQueue[currentIdx + delta];
-      if (!next) return;
-      const el = document.getElementById(`feed-post-${next.id}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const liveIdx = Math.max(
+        0,
+        feedQueue.findIndex((p) => p.id === activePostIdRef.current),
+      );
+      scrollToIndex(liveIdx + delta);
     },
-    [feedQueue, currentIdx],
+    [feedQueue, scrollToIndex],
   );
 
   useEffect(() => {
@@ -859,6 +889,37 @@ function ScrollFeedPostViewerPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [scrollToOffset]);
 
+  // Discrete 1-reel-per-gesture wheel controller on desktop so gentle wheel ticks never snap back
+  useEffect(() => {
+    const root = scrollRootEl;
+    if (!root) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (window.innerWidth < 1024) return;
+      // Preserve inner scrolling inside long right-side metadata columns or open modals
+      const target = e.target as HTMLElement | null;
+      const scrollableAside = target?.closest("aside .overflow-y-auto") as HTMLElement | null;
+      if (scrollableAside && scrollableAside.scrollHeight > scrollableAside.clientHeight + 4) {
+        const atTop = scrollableAside.scrollTop <= 0 && e.deltaY < 0;
+        const atBottom =
+          scrollableAside.scrollTop + scrollableAside.clientHeight >= scrollableAside.scrollHeight - 2 &&
+          e.deltaY > 0;
+        if (!atTop && !atBottom) return;
+      }
+
+      if (Math.abs(e.deltaY) < 12) return;
+      e.preventDefault();
+
+      const now = Date.now();
+      if (now < wheelLockUntilRef.current) return;
+      wheelLockUntilRef.current = now + 420;
+      scrollToOffset(e.deltaY > 0 ? 1 : -1);
+    };
+
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
+  }, [scrollRootEl, scrollToOffset]);
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">
       <Navbar />
@@ -873,7 +934,7 @@ function ScrollFeedPostViewerPage() {
 
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span>
-            Post {currentIdx + 1} of {feedQueue.length} · Scroll down for next
+            Post {currentIdx + 1} of {feedQueue.length} · Scroll or use ↑ ↓
           </span>
           <Button
             size="icon"
@@ -898,10 +959,10 @@ function ScrollFeedPostViewerPage() {
         </div>
       </div>
 
-      {/* Snap-Scroll Reels & Showcase Container (scrollbar visually hidden, full viewport height) */}
+      {/* Snap-Scroll Reels & Showcase Container (touch snap on mobile, discrete wheel on desktop) */}
       <div
         ref={setScrollRootEl}
-        className="flex-1 min-h-0 snap-y snap-mandatory overflow-y-auto no-scrollbar"
+        className="relative flex-1 min-h-0 snap-y snap-mandatory overflow-y-auto no-scrollbar lg:snap-none"
       >
         {feedQueue.map((post, idx) => (
           <ScrollViewerSlide
@@ -918,6 +979,19 @@ function ScrollFeedPostViewerPage() {
           <p className="py-4 text-center text-xs text-muted-foreground">
             Loading more showcase posts...
           </p>
+        )}
+        {!loadingMore && !hasNext && feedQueue.length > 0 && (
+          <div className="flex flex-col items-center justify-center gap-2 py-6 text-center text-xs text-muted-foreground">
+            <span>You&apos;ve reached the end of this showcase ({feedQueue.length} posts)</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => scrollToIndex(0)}>
+                Back to Top
+              </Button>
+              <Button size="sm" asChild>
+                <Link to="/feed">Explore Full Feed</Link>
+              </Button>
+            </div>
+          </div>
         )}
       </div>
     </div>

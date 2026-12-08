@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Globe } from "lucide-react";
 import type { ExternalPlatformLink } from "@/services/social-feed-api";
 
@@ -59,13 +60,15 @@ export function SocialPlatformIcon({
   className?: string;
 }) {
   const key = resolveSocialPlatform(platform, url);
+  const uid = useId().replace(/:/g, "");
+  const igGradId = `ig-grad-${uid}`;
 
   switch (key) {
     case "instagram":
       return (
         <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
           <defs>
-            <linearGradient id="ig-grad-icon" x1="0%" y1="100%" x2="100%" y2="0%">
+            <linearGradient id={igGradId} x1="0%" y1="100%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#feda75" />
               <stop offset="25%" stopColor="#fa7e1e" />
               <stop offset="55%" stopColor="#d62976" />
@@ -73,7 +76,7 @@ export function SocialPlatformIcon({
               <stop offset="100%" stopColor="#4f5bd5" />
             </linearGradient>
           </defs>
-          <rect width="24" height="24" rx="6" fill="url(#ig-grad-icon)" />
+          <rect width="24" height="24" rx="6" fill={`url(#${igGradId})`} />
           <rect x="4.5" y="4.5" width="15" height="15" rx="4.2" fill="none" stroke="#fff" strokeWidth="1.7" />
           <circle cx="12" cy="12" r="3.4" fill="none" stroke="#fff" strokeWidth="1.7" />
           <circle cx="16.4" cy="7.6" r="1" fill="#fff" />

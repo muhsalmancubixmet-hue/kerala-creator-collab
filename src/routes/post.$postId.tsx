@@ -441,7 +441,9 @@ function ScrollViewerSlide({
               </span>
             )}
             <span className="rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-white">
-              {post.post_type}
+              {activeSlide?.media_type === "VIDEO" && post.post_type === "IMAGE"
+                ? "REEL"
+                : post.post_type}
             </span>
           </div>
 
@@ -528,7 +530,12 @@ function ScrollViewerSlide({
                 </div>
 
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                  <span>@{post.author.handle || post.author.role.toLowerCase()}</span>
+                  <span>
+                    @{post.author.handle || post.author.role.toLowerCase()}
+                    {post.accepted_collaborators.map((c) =>
+                      c.handle ? ` × @${c.handle}` : "",
+                    )}
+                  </span>
                   {post.created_at && (
                     <span className="inline-flex items-center gap-1">
                       <Clock className="size-3" /> {formatPublicTimestamp(post.created_at)}

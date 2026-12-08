@@ -156,12 +156,15 @@ export function ExploreGridTile({
 
       {/* Bottom Compact Attribution & Hover Stats */}
       <div className="absolute inset-x-0 bottom-0 p-2.5 text-white">
-        <p className="truncate text-xs font-bold leading-tight drop-shadow">
-          @{post.author.handle || post.author.display_name}
+        <p
+          className="truncate text-xs font-bold leading-tight drop-shadow"
+          title={`@${post.author.handle || post.author.display_name}${post.accepted_collaborators?.length > 0 ? ` × @${post.accepted_collaborators[0]?.handle || post.accepted_collaborators[0]?.display_name}` : ""}`}
+        >
+          {post.author.display_name || `@${post.author.handle}`}
           {post.accepted_collaborators?.length > 0 && (
             <span className="text-brand-soft">
               {" "}
-              × @{post.accepted_collaborators[0]?.handle || post.accepted_collaborators[0]?.display_name}
+              × {post.accepted_collaborators[0]?.display_name || `@${post.accepted_collaborators[0]?.handle}`}
             </span>
           )}
         </p>

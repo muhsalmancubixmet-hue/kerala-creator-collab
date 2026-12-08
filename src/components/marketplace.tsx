@@ -250,23 +250,23 @@ export function Navbar() {
   const { isDark, toggleTheme } = useThemeMode();
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
-      <div className="page-shell flex h-16 items-center justify-between gap-2 sm:h-18 sm:gap-4">
+      <div className="mx-auto flex h-16 w-full max-w-[84rem] items-center justify-between gap-2 px-4 sm:h-18 sm:px-6">
         <div className="min-w-0 shrink-0">
           <Brand />
         </div>
-        <nav className="hidden min-w-0 items-center justify-center gap-1 xl:flex">
+        <nav className="hidden min-w-0 items-center justify-center gap-0.5 xl:flex">
           {nav.map((x) => (
             <Link
               key={x.to}
               to={x.to}
               activeProps={{ className: "bg-secondary text-foreground" }}
-              className="whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+              className="whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground 2xl:px-3.5 2xl:text-sm"
             >
               {x.label}
             </Link>
           ))}
         </nav>
-        <div className="hidden shrink-0 items-center gap-2 xl:flex">
+        <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
           <Button
             type="button"
             variant="ghost"
@@ -278,13 +278,13 @@ export function Navbar() {
             {isDark ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4" />}
           </Button>
           <SavedCreatorsDrawer />
-          <Button variant="ghost" size="sm" className="whitespace-nowrap" asChild>
+          <Button variant="ghost" size="sm" className="whitespace-nowrap px-2.5" asChild>
             <a href={`${CREATOR_HUB_URL}/login`}>Log in</a>
           </Button>
-          <Button variant="outline" size="sm" className="whitespace-nowrap" asChild>
+          <Button variant="outline" size="sm" className="whitespace-nowrap px-3" asChild>
             <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
           </Button>
-          <Button size="sm" className="whitespace-nowrap" asChild>
+          <Button size="sm" className="whitespace-nowrap px-3.5" asChild>
             <Link to="/for-businesses">For Business</Link>
           </Button>
         </div>

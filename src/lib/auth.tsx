@@ -159,11 +159,32 @@ export function MarketplaceAuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void hydrateSession();
-    const onChanged = () => {
+    let lastSync = Date.now();
+    const syncThrottled = () => {
+      const now = Date.now();
+      if (now - lastSync < 3000) return;
+      lastSync = now;
       void hydrateSession();
     };
+    const onChanged = () => {
+      lastSync = Date.now();
+      void hydrateSession();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncThrottled();
+      }
+    };
     window.addEventListener(AUTH_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(AUTH_CHANGED_EVENT, onChanged);
+    window.addEventListener("focus", syncThrottled);
+    window.addEventListener("storage", onChanged);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, onChanged);
+      window.removeEventListener("focus", syncThrottled);
+      window.removeEventListener("storage", onChanged);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [hydrateSession]);
 
   const openLoginModal = useCallback((options?: LoginModalOptions) => {

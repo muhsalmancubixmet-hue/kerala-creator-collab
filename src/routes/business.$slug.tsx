@@ -55,11 +55,11 @@ function BusinessShowcasePage() {
                 const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(business.company_name)}`;
                 if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
               }}
-              className="size-20 shrink-0 rounded-2xl border border-border bg-card object-cover shadow-sm"
+              className="size-14 shrink-0 rounded-2xl border border-border bg-card object-cover shadow-sm sm:size-20"
             />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-3xl font-extrabold">{business.company_name}</h1>
+                <h1 className="break-words font-display text-2xl font-extrabold sm:text-3xl">{business.company_name}</h1>
                 {business.verified && <BadgeCheck className="size-5 shrink-0 text-brand" />}
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">

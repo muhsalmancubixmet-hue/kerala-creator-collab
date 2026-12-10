@@ -376,9 +376,9 @@ function Home() {
               </div>
             )}
           </div>
-          <div className="flex min-h-72 items-end bg-gradient-to-br from-brand via-brand to-success p-8">
+          <div className="flex min-h-72 items-end bg-gradient-to-br from-brand via-brand to-success p-6 sm:p-8">
             <div>
-              <p className="font-display text-5xl font-extrabold">
+              <p className="font-display text-3xl font-extrabold sm:text-4xl lg:text-5xl">
                 {countryCount > 0
                   ? `${countryCount} ${countryCount === 1 ? "country" : "countries"}`
                   : "Global reach"}
@@ -418,7 +418,7 @@ function Home() {
             </Button>
           </div>
         ) : (
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {liveCampaigns.slice(0, 3).map((c) => (
               <CampaignCard key={c.id} campaign={c} />
             ))}

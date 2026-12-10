@@ -147,7 +147,7 @@ export function ExploreGridTile({
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
 
       {/* Top badges: Collab pill & Video/Carousel icon */}
-      <div className="absolute inset-x-2.5 top-2.5 flex items-center justify-between gap-1">
+      <div className="absolute inset-x-1.5 top-1.5 flex items-center justify-between gap-1 sm:inset-x-2.5 sm:top-2.5">
         <div>
           {post.accepted_collaborators?.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-brand/95 px-2 py-0.5 text-[10px] font-bold text-white shadow">
@@ -163,7 +163,7 @@ export function ExploreGridTile({
       </div>
 
       {/* Bottom Compact Attribution & Hover Stats */}
-      <div className="absolute inset-x-0 bottom-0 p-2.5 text-white">
+      <div className="absolute inset-x-0 bottom-0 p-1.5 text-white sm:p-2.5">
         <p
           className="truncate text-xs font-bold leading-tight drop-shadow"
           title={`@${post.author.handle || post.author.display_name}${post.accepted_collaborators?.length > 0 ? ` × @${post.accepted_collaborators[0]?.handle || post.accepted_collaborators[0]?.display_name}` : ""}`}
@@ -178,7 +178,7 @@ export function ExploreGridTile({
             </span>
           )}
         </p>
-        <div className="mt-1 flex items-center gap-3 text-[11px] text-white/85">
+        <div className="mt-1 flex items-center gap-1.5 text-[10px] text-white/85 sm:gap-3 sm:text-[11px]">
           <span className="inline-flex items-center gap-1">
             <Eye className="size-3" /> {post.views_count}
           </span>
@@ -320,9 +320,9 @@ export function FeedPostCard({
                 <>
                   <span className="text-muted-foreground">×</span>
                   {post.accepted_collaborators.map((collab, i) => (
-                    <span key={collab.user_id} className="inline-flex items-center gap-0.5">
+                    <span key={collab.user_id} className="inline-flex max-w-full items-center gap-0.5">
                       {i > 0 && ", "}
-                      <Link to={actorRoute(collab)} className="text-brand hover:underline">
+                      <Link to={actorRoute(collab)} className="max-w-full truncate text-brand hover:underline">
                         {collab.display_name}
                       </Link>
                       {collab.verified && <BadgeCheck className="size-3.5 shrink-0 text-brand" />}
@@ -332,7 +332,7 @@ export function FeedPostCard({
               )}
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-              <span>@{post.author.handle || post.author.role.toLowerCase()}</span>
+              <span className="break-all">@{post.author.handle || post.author.role.toLowerCase()}</span>
               {post.created_at && <span>· {formatPublicTimestamp(post.created_at)}</span>}
               {post.location_name && (
                 <span className="inline-flex items-center gap-0.5">
@@ -454,7 +454,7 @@ export function FeedPostCard({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Eye className="size-3.5" /> {viewsCount} views
           </span>

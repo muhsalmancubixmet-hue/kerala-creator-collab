@@ -171,7 +171,7 @@ export function CampaignDetailDialog({ campaign, open, onOpenChange }: CampaignD
           </div>
         </div>
 
-        <DialogFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border pt-4">
+        <DialogFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border pt-4 sm:space-x-0">
           <Button
             variant="outline"
             size="sm"
@@ -180,11 +180,11 @@ export function CampaignDetailDialog({ campaign, open, onOpenChange }: CampaignD
           >
             <Share2 className="size-4" /> Share Brief
           </Button>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex w-full flex-col-reverse items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
             <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <Button size="default" onClick={handleApply} className="w-full sm:w-auto">
+            <Button size="default" onClick={handleApply} className="flex-1 sm:flex-initial">
               Apply via Creator Hub <ExternalLink className="size-4 ml-1" />
             </Button>
           </div>

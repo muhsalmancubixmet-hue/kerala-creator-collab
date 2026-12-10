@@ -217,14 +217,14 @@ function Profile() {
     <Layout>
       <section className="border-b border-border">
         <div className="page-shell py-8">
-          <div className="mb-6 flex items-center gap-2 text-xs text-muted-foreground">
+          <div className="mb-6 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Link to="/discover" search={emptyDiscover}>
               Discover
             </Link>
-            <ChevronRight className="size-3" />
+            <ChevronRight className="size-3 shrink-0" />
             <span>{c.category}</span>
-            <ChevronRight className="size-3" />
-            <span>{c.name}</span>
+            <ChevronRight className="size-3 shrink-0" />
+            <span className="min-w-0 truncate">{c.name}</span>
           </div>
           <div className="grid gap-8 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[310px_minmax(0,1fr)]">
             <CreatorPortrait
@@ -236,7 +236,7 @@ function Profile() {
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h1 className="truncate font-display text-4xl font-extrabold sm:text-5xl">
+                    <h1 className="break-words font-display text-3xl font-extrabold sm:text-5xl">
                       {c.name}
                     </h1>
                     {c.verified && (
@@ -244,7 +244,7 @@ function Profile() {
                     )}
                   </div>
                   <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-                    <MapPin className="size-4" />
+                    <MapPin className="size-4 shrink-0" />
                     {c.category} creator{locationSummary ? ` · ${locationSummary}` : ""}
                   </p>
                 </div>
@@ -314,7 +314,7 @@ function Profile() {
                   <span className="block text-xs text-muted-foreground">Engagement</span>
                 </div>
                 <div className="col-span-2 mt-3 border-t border-border pt-3 sm:col-span-1 sm:mt-0 sm:border-t-0 sm:px-2 sm:pt-0">
-                  <strong className="font-display text-2xl">
+                  <strong className="break-words font-display text-2xl">
                     {c.topAudience || c.country || c.location?.country || "Worldwide"}
                   </strong>
                   <span className="block text-xs text-muted-foreground">Primary Audience</span>
@@ -466,7 +466,7 @@ function Profile() {
         <div className="page-shell">
           <SectionHeading eyebrow="Work together" title="Services" />
           {c.services && c.services.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {c.services.map((s) => (
                 <article key={s.name} className="rounded-lg border border-border bg-background p-6">
                   <Film className="text-brand" />
@@ -474,7 +474,7 @@ function Profile() {
                   <p className="mt-2 min-h-12 text-sm leading-6 text-muted-foreground">
                     {s.description || "Custom deliverable package."}
                   </p>
-                  <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
                     <strong className="text-sm">
                       {s.price == null
                         ? "Contact for price"
@@ -521,7 +521,7 @@ function Profile() {
                 {c.collaborations.map((x) => (
                   <div
                     key={x}
-                    className="grid min-h-24 place-items-center rounded-lg border border-border bg-card p-3 text-center font-display font-bold"
+                    className="grid min-h-24 place-items-center break-words rounded-lg border border-border bg-card p-3 text-center font-display font-bold"
                   >
                     {x}
                   </div>
@@ -639,7 +639,7 @@ function Profile() {
 
       {/* Portfolio Lightbox Dialog */}
       <Dialog open={Boolean(previewItem)} onOpenChange={(open) => !open && setPreviewItem(null)}>
-        <DialogContent className="max-w-3xl overflow-hidden p-0">
+        <DialogContent className="max-w-3xl max-h-[90dvh] overflow-y-auto p-0">
           {previewItem && (
             <>
               <div className="relative bg-black">

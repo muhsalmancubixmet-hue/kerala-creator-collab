@@ -138,7 +138,7 @@ export function CreatorMap({ items, center, radiusKm, className }: Props) {
 
   return (
     <div
-      className={`relative ${className ?? "h-[480px] w-full overflow-hidden rounded-lg border border-border"}`}
+      className={`relative isolate z-0 ${className ?? "h-[360px] w-full overflow-hidden rounded-lg border border-border sm:h-[480px]"}`}
     >
       <div
         ref={el}

@@ -111,7 +111,7 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
     <div className="min-h-screen bg-background text-foreground">
       {/* Standardized Brand Topbar */}
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
-        <div className="page-shell flex h-16 items-center justify-between gap-4">
+        <div className="page-shell flex h-16 items-center justify-between gap-2 sm:gap-4">
           <div className="flex min-w-0 items-center gap-3">
             <CreatorPortrait
               creator={creatorAdapter}
@@ -141,7 +141,7 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {data.external_url && (
               <Button variant="outline" size="sm" asChild className="hidden sm:inline-flex">
                 <a href={data.external_url} target="_blank" rel="noopener noreferrer">
@@ -149,7 +149,7 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                 </a>
               </Button>
             )}
-            <Button size="sm" onClick={() => handleOpenCollaborate()}>
+            <Button size="sm" className="px-2.5 sm:px-3" onClick={() => handleOpenCollaborate()}>
               <Send className="size-4" /> Collaborate
             </Button>
             <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
@@ -164,7 +164,7 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                   <Menu className="size-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent className="w-[82vw] max-w-xs">
+              <SheetContent className="w-[82vw] max-w-xs overflow-y-auto">
                 <SheetHeader>
                   <SheetTitle className="font-display text-left">{data.title || creator.name}</SheetTitle>
                 </SheetHeader>
@@ -241,7 +241,7 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                   )}
                 </div>
 
-                <h1 className="mt-2 flex items-center gap-2 font-display text-3xl font-extrabold sm:text-5xl">
+                <h1 className="mt-2 flex flex-wrap items-center gap-2 break-words font-display text-3xl font-extrabold sm:text-5xl">
                   {data.title || creator.name}
                   {creator.verified && <BadgeCheck className="size-6 shrink-0 text-brand" />}
                 </h1>
@@ -318,16 +318,16 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
             <p className="eyebrow">Audience Reach</p>
             <h2 className="mt-1 font-display text-2xl font-extrabold">Social Channels</h2>
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-border bg-muted/40 p-4">
+              <div className="rounded-lg border border-border bg-muted/40 p-3 sm:p-4">
                 <p className="text-xs text-muted-foreground">Total Reach</p>
-                <p className="mt-1 flex items-center gap-1.5 font-display text-2xl font-extrabold">
-                  <Users className="size-5 text-brand" />
+                <p className="mt-1 flex items-center gap-1.5 font-display text-lg font-extrabold sm:text-2xl">
+                  <Users className="size-4 shrink-0 text-brand sm:size-5" />
                   {creator.followers_label || formatFollowers(creator.followers)}
                 </p>
               </div>
-              <div className="rounded-lg border border-border bg-muted/40 p-4">
+              <div className="rounded-lg border border-border bg-muted/40 p-3 sm:p-4">
                 <p className="text-xs text-muted-foreground">Avg. Engagement</p>
-                <p className="mt-1 font-display text-2xl font-extrabold">
+                <p className="mt-1 font-display text-lg font-extrabold sm:text-2xl">
                   {creator.engagement_rate ? `${creator.engagement_rate}%` : "—"}
                 </p>
               </div>
@@ -347,7 +347,7 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                           @{acc.username.replace(/^@/, "")}
                         </p>
                       </div>
-                      <div className="text-right text-xs">
+                      <div className="shrink-0 text-right text-xs">
                         <p className="font-bold">{formatFollowers(acc.followers_count)}</p>
                         <p className="text-muted-foreground">
                           {acc.engagement_rate ? `${acc.engagement_rate}% ER` : ""}
@@ -361,14 +361,14 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                       href={acc.profile_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5 text-sm transition hover:border-brand hover:bg-muted/30"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-2.5 text-sm transition hover:border-brand hover:bg-muted/30"
                     >
                       {content}
                     </a>
                   ) : (
                     <div
                       key={`${acc.platform}-${acc.username}`}
-                      className="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5 text-sm"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border px-3.5 py-2.5 text-sm"
                     >
                       {content}
                     </div>
@@ -565,9 +565,9 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
               Standardized creator portfolio hosted on Influencers.com
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <Button size="sm" onClick={() => handleOpenCollaborate()}>
-              <Send className="size-4" /> Contact {creator.name}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Button size="sm" className="max-w-full" onClick={() => handleOpenCollaborate()}>
+              <Send className="size-4 shrink-0" /> <span className="truncate">Contact {creator.name}</span>
             </Button>
             <a
               href={rootMarketplaceUrl}

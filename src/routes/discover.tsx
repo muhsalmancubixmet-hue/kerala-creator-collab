@@ -424,7 +424,7 @@ function Discover() {
         </aside>
         <section className="min-w-0">
           <div className="sticky top-16 sm:top-18 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-4 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-0">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-[140px] flex-1">
               <h2 className="truncate font-display text-xl font-bold">
                 {loading ? "Searching creators..." : `${totalCount} creators found`}
               </h2>
@@ -447,7 +447,7 @@ function Discover() {
                     aria-label="Open filters"
                   >
                     <SlidersHorizontal className="size-4" />
-                    <span className="hidden xs:inline">Filters</span>
+                    <span className="hidden sm:inline">Filters</span>
                     {activeFilterCount > 0 && (
                       <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-white">
                         {activeFilterCount}
@@ -539,10 +539,10 @@ function Discover() {
                     key={chip.key}
                     type="button"
                     onClick={chip.onRemove}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand transition hover:bg-brand/15"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand transition hover:bg-brand/15"
                   >
-                    <span>{chip.label}</span>
-                    <X className="size-3" aria-hidden="true" />
+                    <span className="truncate">{chip.label}</span>
+                    <X className="size-3 shrink-0" aria-hidden="true" />
                     <span className="sr-only">Remove {chip.label} filter</span>
                   </button>
                 ))}

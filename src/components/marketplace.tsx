@@ -175,15 +175,15 @@ export function SavedCreatorsDrawer() {
           )}
         </Button>
       </SheetTrigger>
-      <SheetContent className="flex w-full flex-col justify-between sm:max-w-md">
-        <div>
+      <SheetContent className="flex w-full flex-col justify-between overflow-y-auto sm:max-w-md">
+        <div className="flex min-h-0 flex-1 flex-col">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2 font-display">
               <Bookmark className="size-5 fill-brand text-brand" />
               Saved Creators ({savedCreators.length})
             </SheetTitle>
           </SheetHeader>
-          <div className="mt-6 max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+          <div className="mt-6 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
             {!isAuthenticated ? (
               <div className="space-y-3 py-12 text-center text-muted-foreground">
                 <Bookmark className="mx-auto mb-2 size-10 text-muted-foreground/30" />
@@ -246,7 +246,7 @@ export function SavedCreatorsDrawer() {
                     size="sm"
                     disabled={removingSlug === c.slug}
                     onClick={() => void handleRemove(c)}
-                    className="text-xs text-muted-foreground hover:text-destructive"
+                    className="shrink-0 text-xs text-muted-foreground hover:text-destructive"
                   >
                     {removingSlug === c.slug ? "Removing..." : "Remove"}
                   </Button>
@@ -745,7 +745,7 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
 
   if (compact)
     return (
-      <article className="group grid grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-4 border-b border-border py-4">
+      <article className="group grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border py-4 sm:grid-cols-[88px_minmax(0,1fr)_auto] sm:gap-4">
         <CreatorPortrait creator={creator} className="aspect-square rounded-lg" />
         <div className="min-w-0">
           <Link
@@ -753,8 +753,8 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
             params={{ slug: creator.slug }}
             className="flex items-center gap-1 font-display text-lg font-bold hover:text-brand"
           >
-            {creator.name}
-            {creator.verified && <BadgeCheck className="size-4 fill-brand text-white" />}
+            <span className="truncate">{creator.name}</span>
+            {creator.verified && <BadgeCheck className="size-4 shrink-0 fill-brand text-white" />}
           </Link>
           <p className="mt-1 truncate text-sm text-muted-foreground">
             {[creator.category, cardLocation].filter(Boolean).join(" · ")} ·{" "}
@@ -993,13 +993,17 @@ export function SearchBar({ large = false }: { large?: boolean }) {
             </select>
           </span>
         </label>
-        <Button size={large ? "lg" : "default"} onClick={submit}>
+        <Button
+          size={large ? "lg" : "default"}
+          className={cn(large && "px-3.5 sm:px-8")}
+          onClick={submit}
+        >
           <Search />
           <span className="hidden sm:inline">Discover</span>
         </Button>
       </div>
       {focused && (
-        <div className="absolute inset-x-0 top-[calc(100%+8px)] z-[1100] grid gap-1 rounded-lg border border-border bg-background p-2 text-foreground shadow-elevated sm:grid-cols-2">
+        <div className="absolute inset-x-0 top-[calc(100%+8px)] z-[1100] grid max-h-[65dvh] gap-1 overflow-y-auto rounded-lg border border-border bg-background p-2 text-foreground shadow-elevated sm:grid-cols-2">
           <div>
             <p className="px-3 py-2 text-xs font-bold uppercase text-muted-foreground">
               {query ? "Creators" : "Popular creators"}
@@ -1018,7 +1022,7 @@ export function SearchBar({ large = false }: { large?: boolean }) {
                   <CreatorPortrait creator={c} className="size-10 shrink-0 rounded-full" />
                   <span className="min-w-0">
                     <strong className="block truncate text-sm">{c.name}</strong>
-                    <small className="text-muted-foreground">
+                    <small className="block truncate text-muted-foreground">
                       {[c.category, locText].filter(Boolean).join(" · ")}
                     </small>
                   </span>
@@ -1045,7 +1049,7 @@ export function SearchBar({ large = false }: { large?: boolean }) {
                 onMouseDown={() => go({ location: p.id })}
                 className="flex w-full items-center gap-2 rounded-md p-2 text-left text-sm hover:bg-secondary"
               >
-                <MapPin className="size-4 text-brand" />
+                <MapPin className="size-4 shrink-0 text-brand" />
                 <span className="truncate">{placeLabel(p)}</span>
               </button>
             ))}
@@ -1250,7 +1254,7 @@ export function LocationSearch({
               onSelectPlace?.(null);
               onChange("");
             }}
-            className="text-xs font-bold text-muted-foreground hover:text-brand"
+            className="grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-muted-foreground hover:bg-secondary hover:text-brand"
             aria-label="Clear location"
           >
             ✕
@@ -1329,7 +1333,7 @@ export function SectionHeading({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-7 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+    <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h2 className="font-display text-3xl font-extrabold tracking-normal sm:text-4xl">
@@ -1369,25 +1373,25 @@ export function CampaignCard({ campaign }: { campaign: Campaign }) {
             {campaign.description}
           </p>
           <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
-            <span className="flex items-center gap-2">
-              <MapPin />
-              {campaignLocation(campaign)}
+            <span className="flex min-w-0 items-center gap-2">
+              <MapPin className="size-4 shrink-0" />
+              <span className="truncate">{campaignLocation(campaign)}</span>
             </span>
-            <span className="flex items-center gap-2">
-              <CircleDollarSign />
-              {campaignBudget(campaign)}
+            <span className="flex min-w-0 items-center gap-2">
+              <CircleDollarSign className="size-4 shrink-0" />
+              <span className="truncate">{campaignBudget(campaign)}</span>
             </span>
-            <span className="flex items-center gap-2">
-              <Film />
-              {campaign.deliverables}
+            <span className="flex min-w-0 items-center gap-2">
+              <Film className="size-4 shrink-0" />
+              <span className="truncate">{campaign.deliverables}</span>
             </span>
-            <span className="flex items-center gap-2">
-              <Clock3 />
-              {campaign.deadline}
+            <span className="flex min-w-0 items-center gap-2">
+              <Clock3 className="size-4 shrink-0" />
+              <span className="truncate">{campaign.deadline}</span>
             </span>
           </div>
         </div>
-        <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
           <span className="flex items-center gap-2 text-xs text-muted-foreground">
             <Users className="size-4" />
             {campaign.creators} creators needed
@@ -1662,7 +1666,7 @@ export function FilterPanel({
             ["verified", "Verified creators"],
           ] as const
         ).map(([k, l]) => (
-          <label key={k} className="flex items-center justify-between">
+          <label key={k} className="flex min-h-9 cursor-pointer items-center justify-between py-1">
             {l}
             <input
               type="checkbox"

@@ -173,7 +173,7 @@ function Campaigns() {
 
           <form
             onSubmit={handleSearchSubmit}
-            className="mt-8 grid max-w-4xl gap-3 rounded-lg bg-background p-3 text-foreground sm:grid-cols-[1fr_.6fr_.6fr_auto]"
+            className="mt-8 grid max-w-4xl gap-3 rounded-lg bg-background p-3 text-foreground sm:grid-cols-2 md:grid-cols-[1fr_.6fr_.6fr_auto]"
           >
             <div className="flex items-center gap-2 px-2">
               <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -242,7 +242,7 @@ function Campaigns() {
             Loading linked campaign brief...
           </div>
         )}
-        <div className="mb-7 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-bold">
               {loading ? "Searching opportunities..." : `${campaignPool.length} open campaigns`}

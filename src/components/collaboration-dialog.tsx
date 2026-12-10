@@ -124,7 +124,7 @@ export function CollaborationDialog({
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <span className="grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
               <Sparkles className="size-4" />
             </span>
             <DialogTitle className="pr-6 text-xl font-bold font-display">

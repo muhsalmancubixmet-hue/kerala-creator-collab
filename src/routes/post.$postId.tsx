@@ -363,7 +363,7 @@ function ScrollViewerSlide({
         )}
 
         {/* Mobile Right Vertical Action Rail (Views, Share, Save, Genuine Social Icons, Info) */}
-        <div className="absolute bottom-5 right-2.5 z-20 flex flex-col items-center gap-3 text-white">
+        <div className="absolute bottom-5 right-2.5 z-20 flex max-h-[calc(100%-5.5rem)] flex-col items-center gap-2.5 overflow-y-auto pb-[env(safe-area-inset-bottom)] text-white no-scrollbar sm:gap-3">
           <div className="flex flex-col items-center gap-0.5 text-[11px] font-semibold drop-shadow">
             <span className="grid size-10 place-items-center rounded-full bg-black/45 backdrop-blur-md">
               <Eye className="size-5" />
@@ -715,7 +715,7 @@ function ScrollViewerSlide({
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 font-display text-lg">
+            <DialogTitle className="flex flex-wrap items-center gap-2 pr-6 font-display text-lg">
               <span>{post.author.display_name}</span>
               {post.author.verified && <BadgeCheck className="size-4 text-brand" />}
               {post.accepted_collaborators.length > 0 && (

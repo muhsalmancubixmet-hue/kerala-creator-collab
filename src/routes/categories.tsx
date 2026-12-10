@@ -93,7 +93,7 @@ function Categories() {
       <section className="page-shell py-14">
         <div className="max-w-3xl">
           <p className="eyebrow">Explore every niche</p>
-          <h1 className="font-display text-5xl font-extrabold sm:text-6xl">
+          <h1 className="font-display text-3xl font-extrabold sm:text-5xl lg:text-6xl">
             Find the voice your story needs.
           </h1>
           <p className="mt-5 text-lg leading-8 text-muted-foreground">
@@ -148,7 +148,7 @@ function Categories() {
                     <ArrowUpRight className="transition group-hover:translate-x-1 group-hover:-translate-y-1" />
                   </div>
                   <div>
-                    <h2 className="font-display text-2xl font-bold">{c.name}</h2>
+                    <h2 className="break-words font-display text-2xl font-bold">{c.name}</h2>
                     <p
                       className={`mt-1 text-sm ${
                         isDarkCard ? "text-white/70" : "text-muted-foreground"

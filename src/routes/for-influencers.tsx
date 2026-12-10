@@ -112,13 +112,13 @@ function Influencers() {
             {user?.role === "CREATOR" ? (
               <Button
                 size="lg"
-                className="mt-8"
+                className="mt-8 w-full px-5 sm:w-auto sm:px-8"
                 onClick={() => void openTargetPortalWithSSO("creator", "/")}
               >
                 Open Creator Hub <ArrowRight />
               </Button>
             ) : (
-              <Button size="lg" className="mt-8" asChild>
+              <Button size="lg" className="mt-8 w-full px-5 sm:w-auto sm:px-8" asChild>
                 <a href={`${CREATOR_HUB_URL}/signup`}>
                   Create Your Influencer Profile <ArrowRight />
                 </a>
@@ -128,7 +128,7 @@ function Influencers() {
               Free to create · Publish in minutes
             </p>
           </div>
-          <div className="relative mx-auto w-full max-w-2xl min-w-0 pb-10">
+          <div className="relative mx-auto w-full max-w-2xl min-w-0 pb-0 sm:pb-10">
             {loading ? (
               <div className="overflow-hidden rounded-xl border border-border bg-background p-6 shadow-elevated">
                 <div className="flex gap-4">
@@ -177,7 +177,7 @@ function Influencers() {
             ) : (
               <EmptyState />
             )}
-            <div className="absolute -bottom-1 left-2 rounded-lg bg-ink p-4 text-white shadow-elevated sm:-left-3">
+            <div className="mt-3 rounded-lg bg-ink p-4 text-white shadow-elevated sm:mt-0 sm:absolute sm:-bottom-1 sm:-left-3">
               <Sparkles className="size-4 text-brand" />
               <p className="mt-2 text-sm font-bold">
                 Your work.
@@ -221,13 +221,13 @@ function Influencers() {
             <Button
               size="lg"
               variant="secondary"
-              className="mt-6 lg:mt-0"
+              className="mt-6 w-full px-5 sm:w-auto sm:px-8 lg:mt-0"
               onClick={() => void openTargetPortalWithSSO("creator", "/")}
             >
               Open Creator Hub
             </Button>
           ) : (
-            <Button size="lg" variant="secondary" className="mt-6 lg:mt-0" asChild>
+            <Button size="lg" variant="secondary" className="mt-6 w-full px-5 sm:w-auto sm:px-8 lg:mt-0" asChild>
               <a href={`${CREATOR_HUB_URL}/signup`}>Create Your Influencer Profile</a>
             </Button>
           )}

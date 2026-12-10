@@ -163,7 +163,7 @@ function Business() {
             alt="A business working with content creators"
             className="aspect-[4/3] w-full object-cover"
           />
-          <div className="absolute bottom-4 left-4 right-4 rounded-lg bg-background/95 p-4 shadow-elevated backdrop-blur">
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 rounded-lg bg-background/95 p-3 shadow-elevated backdrop-blur sm:bottom-4 sm:left-4 sm:right-4 sm:p-4">
             <p className="text-xs font-bold uppercase text-brand">Smart creator match</p>
             <div className="mt-2 flex items-center justify-between gap-3">
               {leadCreator ? (
@@ -237,7 +237,7 @@ function Business() {
         )}
       </section>
       <section className="page-shell">
-        <div className="rounded-xl bg-ink p-8 text-white sm:p-14">
+        <div className="rounded-xl bg-ink p-6 text-white sm:p-14">
           <Sparkles className="text-brand" />
           <h2 className="mt-5 max-w-2xl font-display text-3xl font-extrabold sm:text-4xl">
             Your next campaign already has a local voice.

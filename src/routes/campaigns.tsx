@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { PlusCircle, Search, Sparkles } from "lucide-react";
+import { Loader2, PlusCircle, Search, Sparkles, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   CampaignCard,
@@ -43,6 +44,7 @@ function Campaigns() {
   const [retryCount, setRetryCount] = useState(0);
   const [sharedCampaign, setSharedCampaign] = useState<Campaign | null>(null);
   const [sharedDialogOpen, setSharedDialogOpen] = useState(false);
+  const [sharedLoading, setSharedLoading] = useState(false);
 
   useEffect(() => {
     getMarketplaceCategories()
@@ -75,14 +77,25 @@ function Campaigns() {
     const campaignId = new URLSearchParams(window.location.search).get("campaign");
     if (!campaignId) return;
     let active = true;
+    setSharedLoading(true);
     getMarketplaceCampaignDetail(campaignId)
       .then((detail) => {
-        if (active && detail) {
+        if (!active) return;
+        if (detail) {
           setSharedCampaign(detail);
           setSharedDialogOpen(true);
+        } else {
+          toast.error("That campaign brief could not be found.");
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) {
+          toast.error("Unable to load the linked campaign brief.");
+        }
+      })
+      .finally(() => {
+        if (active) setSharedLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -123,19 +136,26 @@ function Campaigns() {
     setRetryCount((c) => c + 1);
   };
 
+  const clearFilters = () => {
+    setSearchInput("");
+    setQ("");
+    setCat("");
+    setCountry("");
+  };
+
   return (
     <Layout>
-      <section className="bg-ink py-16 text-primary-foreground">
+      <section className="bg-ink py-16 text-white">
         <div className="page-shell">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
             <div className="max-w-3xl">
               <p className="eyebrow flex items-center gap-1.5">
                 <Sparkles className="size-3.5 text-brand" /> Open opportunities
               </p>
-              <h1 className="font-display text-5xl font-extrabold sm:text-6xl">
+              <h1 className="font-display text-4xl font-extrabold sm:text-6xl">
                 Find campaigns that fit your voice.
               </h1>
-              <p className="mt-5 text-primary-foreground/65">
+              <p className="mt-5 text-white/75">
                 Discover briefs from businesses seeking creators for campaigns, launches, events and
                 local stories.
               </p>
@@ -155,10 +175,11 @@ function Campaigns() {
             onSubmit={handleSearchSubmit}
             className="mt-8 grid max-w-4xl gap-3 rounded-lg bg-background p-3 text-foreground sm:grid-cols-[1fr_.6fr_.6fr_auto]"
           >
-            <label className="flex items-center gap-2 px-2">
-              <Search className="size-4 text-muted-foreground" />
+            <div className="flex items-center gap-2 px-2">
+              <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <input
-                className="w-full bg-transparent text-sm outline-none"
+                aria-label="Search campaign opportunities"
+                className="w-full min-w-0 bg-transparent text-sm outline-none"
                 value={searchInput}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
@@ -168,8 +189,26 @@ function Campaigns() {
                 }}
                 placeholder="Search opportunities"
               />
-            </label>
-            <select className="field" value={cat} onChange={(e) => setCat(e.target.value)}>
+              {searchInput && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setSearchInput("");
+                    setQ("");
+                  }}
+                  className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+            <select
+              aria-label="Filter campaigns by category"
+              className="field"
+              value={cat}
+              onChange={(e) => setCat(e.target.value)}
+            >
               <option value="">All categories</option>
               {categoriesList.map((c) => (
                 <option key={c.name} value={c.name}>
@@ -177,7 +216,12 @@ function Campaigns() {
                 </option>
               ))}
             </select>
-            <select className="field" value={country} onChange={(e) => setCountry(e.target.value)}>
+            <select
+              aria-label="Filter campaigns by country or remote"
+              className="field"
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+            >
               <option value="">Anywhere</option>
               <option value="remote">Remote only</option>
               {countryOptions.map((c) => (
@@ -192,8 +236,14 @@ function Campaigns() {
       </section>
 
       <section className="page-shell py-12">
-        <div className="mb-7 grid grid-cols-[minmax(0,1fr)_auto] items-center">
-          <div>
+        {sharedLoading && (
+          <div className="mb-6 flex items-center gap-2 rounded-lg border border-border bg-secondary/50 px-4 py-2.5 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin text-brand" />
+            Loading linked campaign brief...
+          </div>
+        )}
+        <div className="mb-7 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+          <div className="min-w-0">
             <h2 className="font-display text-2xl font-bold">
               {loading ? "Searching opportunities..." : `${campaignPool.length} open campaigns`}
             </h2>
@@ -201,22 +251,32 @@ function Campaigns() {
               Fresh commercial briefs, updated live by registered businesses
             </p>
           </div>
-          <select className="field w-auto" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <select
+            aria-label="Sort campaigns"
+            className="field w-auto shrink-0"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
             <option value="new">Newest first</option>
             <option value="budget">Highest budget</option>
           </select>
         </div>
 
         {loading ? (
-          <LoadingSkeleton />
+          <LoadingSkeleton variant="campaign" count={6} />
         ) : error ? (
           <ErrorState message={error} onRetry={() => setRetryCount((c) => c + 1)} />
         ) : campaignPool.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border p-12 text-center text-muted-foreground">
-            <h3 className="font-display text-lg font-bold">No campaigns found</h3>
+            <h3 className="font-display text-lg font-bold text-foreground">No campaigns found</h3>
             <p className="mt-1 text-sm">
               Try adjusting your search criteria or clear category/country filters.
             </p>
+            {(q || cat || country) && (
+              <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            )}
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">

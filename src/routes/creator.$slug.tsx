@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import {
   BadgeCheck,
@@ -89,7 +89,13 @@ function Profile() {
   const [selectedPrice, setSelectedPrice] = useState<number | null | undefined>();
   const [similar, setSimilar] = useState<Creator[]>([]);
   const [socialPosts, setSocialPosts] = useState<PublicSocialPost[]>([]);
-  const saved = savedCreatorSlugs.has(c.slug);
+  const [previewItem, setPreviewItem] = useState<NonNullable<Creator["portfolio"]>[number] | null>(
+    null,
+  );
+  const [failedPortfolioIdx, setFailedPortfolioIdx] = useState<Set<number>>(() => new Set());
+  const mediaKitId = useId();
+  const cleanSlug = (c.handle || c.slug || "").replace(/^@/, "").toLowerCase();
+  const saved = savedCreatorSlugs.has(cleanSlug);
 
   const handleToggleSave = () => {
     void toggleSaveCreator(c);
@@ -131,11 +137,15 @@ function Profile() {
 
   useEffect(() => {
     let active = true;
-    getMarketplaceCreators({ category: c.category }).then((res) => {
-      if (active && res) {
-        setSimilar(res.filter((x) => x.slug !== c.slug).slice(0, 3));
-      }
-    });
+    getMarketplaceCreators({ category: c.category })
+      .then((res) => {
+        if (active && res) {
+          setSimilar(res.filter((x) => x.slug !== c.slug).slice(0, 3));
+        }
+      })
+      .catch(() => {
+        if (active) setSimilar([]);
+      });
     getPublicCreatorPosts(c.slug)
       .then((res) => {
         if (active) setSocialPosts(res.results || []);
@@ -230,7 +240,7 @@ function Profile() {
                       {c.name}
                     </h1>
                     {c.verified && (
-                      <BadgeCheck className="size-6 shrink-0 fill-brand text-primary-foreground" />
+                      <BadgeCheck className="size-6 shrink-0 fill-brand text-white" />
                     )}
                   </div>
                   <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
@@ -292,18 +302,18 @@ function Profile() {
                   : null}
               </div>
 
-              <div className="mt-7 grid grid-cols-2 divide-x divide-border border-y border-border py-4 text-center sm:grid-cols-3">
-                <div>
+              <div className="mt-7 grid grid-cols-2 border-y border-border py-4 text-center sm:grid-cols-3 sm:divide-x sm:divide-border">
+                <div className="border-r border-border pr-2 sm:border-r-0 sm:px-2">
                   <strong className="font-display text-2xl">{c.followersLabel || "0"}</strong>
                   <span className="block text-xs text-muted-foreground">Followers</span>
                 </div>
-                <div>
+                <div className="pl-2 sm:px-2">
                   <strong className="font-display text-2xl">
                     {c.engagement ? `${c.engagement}%` : "0.0%"}
                   </strong>
                   <span className="block text-xs text-muted-foreground">Engagement</span>
                 </div>
-                <div className="col-span-2 mt-3 sm:col-span-1 sm:mt-0">
+                <div className="col-span-2 mt-3 border-t border-border pt-3 sm:col-span-1 sm:mt-0 sm:border-t-0 sm:px-2 sm:pt-0">
                   <strong className="font-display text-2xl">
                     {c.topAudience || c.country || c.location?.country || "Worldwide"}
                   </strong>
@@ -369,39 +379,77 @@ function Profile() {
         />
         {c.portfolio && c.portfolio.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {c.portfolio.map((item, i) => (
-              <div
-                key={item.id || i}
-                className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-muted"
-              >
-                {item.media_url ? (
-                  <img
-                    src={item.media_url}
-                    alt={item.title || "Portfolio work"}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-secondary p-4 text-center text-xs text-muted-foreground font-medium">
-                    {item.title || "Showcase Item"}
-                  </div>
-                )}
-                {item.media_type === "VIDEO" && (
-                  <span className="absolute right-3 top-3 z-10 grid size-8 place-items-center rounded-full bg-ink/70 text-primary-foreground">
-                    <Play className="size-3 fill-current" />
-                  </span>
-                )}
-                {(item.title || item.brand_name) && (
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/80 via-ink/40 to-transparent p-3 text-primary-foreground">
-                    {item.brand_name && (
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-brand">
-                        {item.brand_name}
-                      </p>
-                    )}
-                    <h4 className="truncate text-sm font-bold">{item.title}</h4>
-                  </div>
-                )}
-              </div>
-            ))}
+            {c.portfolio.map((item, i) => {
+              const isVideo = item.media_type === "VIDEO";
+              const imgBroken = failedPortfolioIdx.has(i);
+              const content = (
+                <>
+                  {item.media_url && !imgBroken ? (
+                    isVideo ? (
+                      <video
+                        src={`${item.media_url}#t=0.5`}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <img
+                        src={item.media_url}
+                        alt={item.title || "Portfolio work"}
+                        loading="lazy"
+                        onError={() =>
+                          setFailedPortfolioIdx((prev) => {
+                            const next = new Set(prev);
+                            next.add(i);
+                            return next;
+                          })
+                        }
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    )
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-secondary p-4 text-center text-xs font-medium text-muted-foreground">
+                      {item.title || "Showcase Item"}
+                    </div>
+                  )}
+                  {isVideo && (
+                    <span className="absolute right-3 top-3 z-10 grid size-8 place-items-center rounded-full bg-ink/70 text-white">
+                      <Play className="size-3 fill-current" />
+                    </span>
+                  )}
+                  {(item.title || item.brand_name) && (
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/80 via-ink/40 to-transparent p-3 text-left text-white">
+                      {item.brand_name && (
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-brand">
+                          {item.brand_name}
+                        </p>
+                      )}
+                      <h4 className="truncate text-sm font-bold">{item.title}</h4>
+                    </div>
+                  )}
+                </>
+              );
+
+              return item.media_url ? (
+                <button
+                  key={item.id || i}
+                  type="button"
+                  onClick={() => setPreviewItem(item)}
+                  aria-label={`Preview ${item.title || (isVideo ? "video" : "portfolio item")}`}
+                  className="group relative aspect-square w-full overflow-hidden rounded-lg border border-border bg-muted text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {content}
+                </button>
+              ) : (
+                <div
+                  key={item.id || i}
+                  className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-muted"
+                >
+                  {content}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="rounded-lg border border-dashed border-border p-12 text-center text-muted-foreground">
@@ -506,10 +554,10 @@ function Profile() {
       )}
 
       <section className="page-shell">
-        <div className="flex flex-col items-start justify-between gap-5 rounded-xl bg-ink p-8 text-primary-foreground sm:flex-row sm:items-center sm:p-10">
+        <div className="flex flex-col items-start justify-between gap-5 rounded-xl bg-ink p-8 text-white sm:flex-row sm:items-center sm:p-10">
           <div>
             <h2 className="font-display text-3xl font-extrabold">Want the full numbers?</h2>
-            <p className="mt-2 text-sm text-primary-foreground/60">
+            <p className="mt-2 text-sm text-white/75">
               Download {c.name}'s media kit for audience and campaign details.
             </p>
           </div>
@@ -545,10 +593,14 @@ function Profile() {
 
           <form onSubmit={handleMediaKitSubmit} className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase text-muted-foreground">
+              <label
+                htmlFor={`${mediaKitId}-name`}
+                className="text-xs font-bold uppercase text-muted-foreground"
+              >
                 Your Name *
               </label>
               <input
+                id={`${mediaKitId}-name`}
                 required
                 className="field"
                 placeholder="Marketing Manager"
@@ -557,10 +609,14 @@ function Profile() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase text-muted-foreground">
+              <label
+                htmlFor={`${mediaKitId}-email`}
+                className="text-xs font-bold uppercase text-muted-foreground"
+              >
                 Work Email *
               </label>
               <input
+                id={`${mediaKitId}-email`}
                 required
                 type="email"
                 className="field"
@@ -578,6 +634,50 @@ function Profile() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Portfolio Lightbox Dialog */}
+      <Dialog open={Boolean(previewItem)} onOpenChange={(open) => !open && setPreviewItem(null)}>
+        <DialogContent className="max-w-3xl overflow-hidden p-0">
+          {previewItem && (
+            <>
+              <div className="relative bg-black">
+                {previewItem.media_type === "VIDEO" ? (
+                  <video
+                    src={previewItem.media_url}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                ) : (
+                  <img
+                    src={previewItem.media_url}
+                    alt={previewItem.title || "Portfolio preview"}
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                )}
+              </div>
+              <div className="p-5">
+                <DialogHeader>
+                  {previewItem.brand_name && (
+                    <p className="text-xs font-bold uppercase tracking-wider text-brand">
+                      {previewItem.brand_name}
+                    </p>
+                  )}
+                  <DialogTitle className="pr-6 font-display text-xl font-bold">
+                    {previewItem.title || "Portfolio Showcase"}
+                  </DialogTitle>
+                  <DialogDescription>
+                    {previewItem.caption ||
+                      [previewItem.format_tag, previewItem.media_type].filter(Boolean).join(" · ") ||
+                      `${c.name}'s portfolio showcase item`}
+                  </DialogDescription>
+                </DialogHeader>
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

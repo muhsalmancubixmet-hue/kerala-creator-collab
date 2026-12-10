@@ -6,6 +6,7 @@ import {
   Globe,
   Languages,
   MapPin,
+  Menu,
   Plane,
   Send,
   Sparkles,
@@ -13,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { CollaborationDialog } from "@/components/collaboration-dialog";
 import { CreatorPortrait } from "@/components/marketplace";
 import { formatMoney } from "@/data/marketplace";
@@ -80,6 +82,9 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
   const { requireAuth } = useMarketplaceAuth();
   const { creator } = data;
   const [collabOpen, setCollabOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const [failedMediaIdx, setFailedMediaIdx] = useState<Set<number>>(() => new Set());
   const [selectedService, setSelectedService] = useState<string | undefined>();
   const [selectedPrice, setSelectedPrice] = useState<number | null | undefined>();
 
@@ -121,7 +126,7 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
             </div>
           </div>
 
-          <nav className="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
+          <nav aria-label="Portfolio navigation" className="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
             <a href="#about" className="transition hover:text-foreground">
               About
             </a>
@@ -147,17 +152,65 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
             <Button size="sm" onClick={() => handleOpenCollaborate()}>
               <Send className="size-4" /> Collaborate
             </Button>
+            <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="md:hidden"
+                  aria-label="Open portfolio navigation"
+                >
+                  <Menu className="size-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent className="w-[82vw] max-w-xs">
+                <SheetHeader>
+                  <SheetTitle className="font-display text-left">{data.title || creator.name}</SheetTitle>
+                </SheetHeader>
+                <nav aria-label="Mobile portfolio navigation" className="mt-6 grid gap-1">
+                  {[
+                    ["#about", "About"],
+                    ["#portfolio", "Portfolio"],
+                    ["#services", "Services"],
+                    ["#collaborations", "Collaborations"],
+                  ].map(([href, label]) => (
+                    <a
+                      key={href}
+                      href={href}
+                      onClick={() => setMobileNavOpen(false)}
+                      className="rounded-md border-b border-border px-2 py-3 text-sm font-semibold hover:bg-secondary"
+                    >
+                      {label}
+                    </a>
+                  ))}
+                  {data.external_url && (
+                    <a
+                      href={data.external_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setMobileNavOpen(false)}
+                      className="mt-2 inline-flex items-center gap-2 rounded-md px-2 py-3 text-sm font-semibold text-brand hover:bg-secondary"
+                    >
+                      <Globe className="size-4" /> Website
+                    </a>
+                  )}
+                </nav>
+              </SheetContent>
+            </Sheet>
           </div>
         </div>
       </header>
 
+      <main id="main-content">
       {/* Standardized Section 1: Hero */}
       <section className="page-shell pt-6">
         <div className="relative overflow-hidden rounded-2xl border border-border bg-ink text-white shadow-elevated">
-          {creator.cover ? (
+          {creator.cover && !coverFailed ? (
             <img
               src={creator.cover}
               alt={`${creator.name} banner`}
+              onError={() => setCoverFailed(true)}
               className="h-64 w-full object-cover opacity-55 sm:h-80"
             />
           ) : (
@@ -282,31 +335,45 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
 
             {creator.social_accounts.length > 0 && (
               <div className="mt-4 space-y-2.5">
-                {creator.social_accounts.map((acc) => (
-                  <a
-                    key={`${acc.platform}-${acc.username}`}
-                    href={acc.profile_url || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5 text-sm transition hover:border-brand hover:bg-muted/30"
-                  >
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5 font-semibold">
-                        <span>{acc.platform}</span>
-                        {acc.is_verified && <BadgeCheck className="size-3.5 text-brand" />}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        @{acc.username.replace(/^@/, "")}
-                      </p>
+                {creator.social_accounts.map((acc) => {
+                  const content = (
+                    <>
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 font-semibold">
+                          <span>{acc.platform}</span>
+                          {acc.is_verified && <BadgeCheck className="size-3.5 text-brand" />}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          @{acc.username.replace(/^@/, "")}
+                        </p>
+                      </div>
+                      <div className="text-right text-xs">
+                        <p className="font-bold">{formatFollowers(acc.followers_count)}</p>
+                        <p className="text-muted-foreground">
+                          {acc.engagement_rate ? `${acc.engagement_rate}% ER` : ""}
+                        </p>
+                      </div>
+                    </>
+                  );
+                  return acc.profile_url ? (
+                    <a
+                      key={`${acc.platform}-${acc.username}`}
+                      href={acc.profile_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5 text-sm transition hover:border-brand hover:bg-muted/30"
+                    >
+                      {content}
+                    </a>
+                  ) : (
+                    <div
+                      key={`${acc.platform}-${acc.username}`}
+                      className="flex items-center justify-between rounded-lg border border-border px-3.5 py-2.5 text-sm"
+                    >
+                      {content}
                     </div>
-                    <div className="text-right text-xs">
-                      <p className="font-bold">{formatFollowers(acc.followers_count)}</p>
-                      <p className="text-muted-foreground">
-                        {acc.engagement_rate ? `${acc.engagement_rate}% ER` : ""}
-                      </p>
-                    </div>
-                  </a>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -336,12 +403,24 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                       preload="metadata"
                       className="h-full w-full object-cover"
                     />
-                  ) : (
+                  ) : !failedMediaIdx.has(idx) ? (
                     <img
                       src={item.media_url}
                       alt={item.title}
+                      loading="lazy"
+                      onError={() =>
+                        setFailedMediaIdx((prev) => {
+                          const next = new Set(prev);
+                          next.add(idx);
+                          return next;
+                        })
+                      }
                       className="h-full w-full object-cover transition duration-300 hover:scale-105"
                     />
+                  ) : (
+                    <div className="grid h-full place-items-center text-xs text-muted-foreground">
+                      Preview unavailable
+                    </div>
                   )}
                 </div>
                 <div className="p-4">
@@ -396,9 +475,11 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                     <p className="font-display text-xl font-extrabold">
                       {srv.price != null ? formatMoney(srv.price, srv.currency) : "Custom quote"}
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      {srv.delivery_time_days} day turnaround
-                    </p>
+                    {srv.delivery_time_days > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {srv.delivery_time_days} day turnaround
+                      </p>
+                    )}
                   </div>
                   <Button size="sm" variant="outline" onClick={() => handleOpenCollaborate(srv)}>
                     Request
@@ -451,12 +532,12 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                       key={idx}
                       className="rounded-lg border border-border bg-muted/30 p-4 text-sm"
                     >
-                      <p className="flex items-center gap-1 text-brand">
-                        <Star className="size-3.5 fill-current" />
-                        <Star className="size-3.5 fill-current" />
-                        <Star className="size-3.5 fill-current" />
-                        <Star className="size-3.5 fill-current" />
-                        <Star className="size-3.5 fill-current" />
+                      <p className="flex items-center gap-1 text-brand" aria-label="5 out of 5 stars">
+                        <Star className="size-3.5 fill-current" aria-hidden="true" />
+                        <Star className="size-3.5 fill-current" aria-hidden="true" />
+                        <Star className="size-3.5 fill-current" aria-hidden="true" />
+                        <Star className="size-3.5 fill-current" aria-hidden="true" />
+                        <Star className="size-3.5 fill-current" aria-hidden="true" />
                       </p>
                       <p className="mt-2 italic text-foreground">“{t.quote || t.text || ""}”</p>
                       {(t.author || t.company) && (
@@ -472,6 +553,8 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
           </div>
         </section>
       )}
+
+      </main>
 
       {/* Standardized Footer */}
       <footer className="border-t border-border bg-muted/30 py-10">

@@ -5,7 +5,7 @@
  * from Django `/api/v1/public/*` with in-memory session bookmarks (no localStorage).
  */
 
-import { apiRequest } from "@/lib/api-client";
+import { ApiError, apiRequest } from "@/lib/api-client";
 
 export type PostType = "IMAGE" | "VIDEO" | "REEL" | "CAROUSEL";
 
@@ -149,8 +149,11 @@ export async function getPublicFeed(params?: {
 export async function getPublicPostDetail(postId: string): Promise<PublicSocialPost | null> {
   try {
     return await apiRequest<PublicSocialPost>(`/public/posts/${postId}/`, { timeoutMs: 8000 });
-  } catch {
-    return null;
+  } catch (err: unknown) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
   }
 }
 
@@ -174,8 +177,11 @@ export async function getPublicBusinessShowcase(
       `/public/businesses/${clean}/?page=${page}`,
       { timeoutMs: 8000 },
     );
-  } catch {
-    return null;
+  } catch (err: unknown) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
   }
 }
 

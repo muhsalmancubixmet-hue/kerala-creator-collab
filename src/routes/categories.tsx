@@ -102,7 +102,7 @@ function Categories() {
         </div>
         {loading ? (
           <div className="mt-12">
-            <LoadingSkeleton />
+            <LoadingSkeleton variant="category" count={6} />
           </div>
         ) : error ? (
           <div className="mt-12">
@@ -110,41 +110,48 @@ function Categories() {
           </div>
         ) : catList.length === 0 ? (
           <div className="mt-12">
-            <EmptyState />
+            <EmptyState
+              title="No categories found"
+              description="Check back soon or browse our full creator directory directly."
+              action={
+                <Button variant="outline" asChild>
+                  <Link to="/discover" search={emptyDiscover}>
+                    Explore all creators
+                  </Link>
+                </Button>
+              }
+            />
           </div>
         ) : (
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {catList.map((c, i) => {
               const Icon = icons[i % icons.length] ?? Sparkles;
               const countDisplay = typeof c.creator_count === "number" ? c.creator_count : 0;
+              const isDarkCard = i === 0 || i === 4 || i === 10;
               return (
                 <Link
                   key={c.name}
                   to="/discover"
                   search={{ ...emptyDiscover, category: c.name }}
-                  className={`group relative min-h-52 overflow-hidden rounded-lg border border-border p-6 transition hover:-translate-y-1 hover:shadow-elevated ${
-                    i === 0 || i === 4 || i === 10 ? "bg-ink text-primary-foreground" : "bg-card"
+                  className={`group flex min-h-52 flex-col justify-between gap-6 overflow-hidden rounded-lg border border-border p-6 transition hover:-translate-y-1 hover:shadow-elevated ${
+                    isDarkCard ? "bg-ink text-white" : "bg-card"
                   }`}
                 >
                   <div className="flex items-start justify-between">
                     <span
                       className={`grid size-12 place-items-center rounded-lg ${
-                        i === 0 || i === 4 || i === 10
-                          ? "bg-primary-foreground/10"
-                          : "bg-brand-soft text-brand"
+                        isDarkCard ? "bg-white/10 text-white" : "bg-brand-soft text-brand"
                       }`}
                     >
                       <Icon />
                     </span>
                     <ArrowUpRight className="transition group-hover:translate-x-1 group-hover:-translate-y-1" />
                   </div>
-                  <div className="absolute inset-x-6 bottom-6">
+                  <div>
                     <h2 className="font-display text-2xl font-bold">{c.name}</h2>
                     <p
                       className={`mt-1 text-sm ${
-                        i === 0 || i === 4 || i === 10
-                          ? "text-primary-foreground/60"
-                          : "text-muted-foreground"
+                        isDarkCard ? "text-white/70" : "text-muted-foreground"
                       }`}
                     >
                       {countDisplay} {countDisplay === 1 ? "creator" : "creators"}

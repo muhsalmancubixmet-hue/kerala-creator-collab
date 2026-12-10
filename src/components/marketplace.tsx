@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -131,6 +131,7 @@ const nav = [
 
 export function SavedCreatorsDrawer() {
   const [open, setOpen] = useState(false);
+  const [removingSlug, setRemovingSlug] = useState<string | null>(null);
   const {
     isAuthenticated,
     savedCreators,
@@ -138,6 +139,23 @@ export function SavedCreatorsDrawer() {
     openLoginModal,
     openTargetPortalWithSSO,
   } = useMarketplaceAuth();
+
+  const handleRemove = async (creator: Creator) => {
+    setRemovingSlug(creator.slug);
+    try {
+      const stillSaved = await toggleSaveCreator(creator);
+      if (!stillSaved) {
+        toast(`${creator.name} removed from saved creators`, {
+          action: {
+            label: "Undo",
+            onClick: () => void toggleSaveCreator(creator),
+          },
+        });
+      }
+    } finally {
+      setRemovingSlug((prev) => (prev === creator.slug ? null : prev));
+    }
+  };
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -151,7 +169,7 @@ export function SavedCreatorsDrawer() {
           <Bookmark className="size-4 text-brand" />
           <span className="hidden sm:inline">Saved</span>
           {isAuthenticated && savedCreators.length > 0 && (
-            <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-primary-foreground">
+            <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-white">
               {savedCreators.length}
             </span>
           )}
@@ -189,12 +207,15 @@ export function SavedCreatorsDrawer() {
                 </Button>
               </div>
             ) : savedCreators.length === 0 ? (
-              <div className="py-12 text-center text-muted-foreground">
+              <div className="space-y-3 py-12 text-center text-muted-foreground">
                 <Bookmark className="mx-auto mb-2 size-10 text-muted-foreground/30" />
-                <p className="text-sm font-medium">Your saved list is empty.</p>
-                <p className="mt-1 text-xs">
+                <p className="text-sm font-medium text-foreground">Your saved list is empty.</p>
+                <p className="text-xs">
                   Bookmark creators on discover or profile pages to save them here.
                 </p>
+                <Button size="sm" variant="outline" asChild onClick={() => setOpen(false)}>
+                  <Link to="/discover">Discover creators</Link>
+                </Button>
               </div>
             ) : (
               savedCreators.map((c) => (
@@ -223,10 +244,11 @@ export function SavedCreatorsDrawer() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => void toggleSaveCreator(c)}
+                    disabled={removingSlug === c.slug}
+                    onClick={() => void handleRemove(c)}
                     className="text-xs text-muted-foreground hover:text-destructive"
                   >
-                    Remove
+                    {removingSlug === c.slug ? "Removing..." : "Remove"}
                   </Button>
                 </div>
               ))
@@ -269,7 +291,10 @@ export function Navbar() {
         <div className="min-w-0 shrink-0">
           <Brand />
         </div>
-        <nav className="hidden min-w-0 items-center justify-center gap-0.5 xl:flex">
+        <nav
+          aria-label="Primary navigation"
+          className="hidden min-w-0 items-center justify-center gap-0.5 xl:flex"
+        >
           {nav.map((x) => (
             <Link
               key={x.to}
@@ -302,6 +327,11 @@ export function Navbar() {
                     `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`
                   }
                   alt={user.display_name}
+                  loading="lazy"
+                  onError={(e) => {
+                    const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`;
+                    if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                  }}
                   className="size-6 rounded-full object-cover"
                 />
                 <span className="max-w-28 truncate text-xs font-bold">{user.display_name}</span>
@@ -375,11 +405,15 @@ export function Navbar() {
                   <Brand />
                 </SheetTitle>
               </SheetHeader>
-              <nav className="mt-8 grid gap-1">
+              <nav aria-label="Mobile navigation" className="mt-8 grid gap-1">
                 {nav.map((x) => (
                   <Link
                     key={x.to}
                     to={x.to}
+                    activeProps={{
+                      "aria-current": "page",
+                      className: "text-brand",
+                    }}
                     onClick={() => setOpen(false)}
                     className="flex items-center justify-between border-b border-border py-3.5 text-base font-bold"
                   >
@@ -398,6 +432,11 @@ export function Navbar() {
                           `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`
                         }
                         alt={user.display_name}
+                        loading="lazy"
+                        onError={(e) => {
+                          const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`;
+                          if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                        }}
                         className="size-9 rounded-full object-cover"
                       />
                       <div className="min-w-0">
@@ -531,13 +570,13 @@ export function Footer() {
             <br />
             and creators in any city, worldwide.
           </p>
-          <p className="mt-4 text-xs text-white/45">
+          <p className="mt-4 text-xs text-white/70">
             Connecting brands with verified local and global creator voices.
           </p>
         </div>
       </div>
       <div className="border-t border-white/10">
-        <div className="page-shell flex flex-col gap-2 py-5 text-xs text-white/45 sm:flex-row sm:justify-between">
+        <div className="page-shell flex flex-col gap-2 py-5 text-xs text-white/70 sm:flex-row sm:justify-between">
           <span>© 2026 Influencers.com</span>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -589,8 +628,14 @@ export function Footer() {
 export function Layout({ children }: { children: ReactNode }) {
   return (
     <>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[1200] focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-foreground focus:shadow-elevated focus:ring-2 focus:ring-ring"
+      >
+        Skip to content
+      </a>
       <Navbar />
-      <main>{children}</main>
+      <main id="main-content">{children}</main>
       <Footer />
     </>
   );
@@ -605,17 +650,23 @@ export function CreatorPortrait({
   className?: string;
   priority?: boolean;
 }) {
-  const photo = creator.photo_url || creator.sprite;
+  const [imgFailed, setImgFailed] = useState(false);
+  const photo = creator.photo_url;
   const cityText = creator.city || creator.location?.city || "";
   const ariaLabel = `${creator.name}, ${creator.category} creator${cityText ? ` in ${cityText}` : ""}`;
-  if (photo) {
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photo]);
+
+  if (photo && !imgFailed) {
     return (
-      <div
-        role="img"
-        aria-label={ariaLabel}
-        data-priority={priority || undefined}
-        className={cn("overflow-hidden bg-muted bg-cover bg-center", className)}
-        style={{ backgroundImage: `url(${photo})` }}
+      <img
+        src={photo}
+        alt={ariaLabel}
+        loading={priority ? "eager" : "lazy"}
+        onError={() => setImgFailed(true)}
+        className={cn("overflow-hidden bg-muted object-cover", className)}
       />
     );
   }
@@ -653,7 +704,7 @@ export function CreatorPortrait({
         className,
       )}
     >
-      <span className="text-xl tracking-wider">{initials}</span>
+      <span className="text-base tracking-wider">{initials}</span>
     </div>
   );
 }
@@ -703,9 +754,7 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
             className="flex items-center gap-1 font-display text-lg font-bold hover:text-brand"
           >
             {creator.name}
-            {creator.verified && (
-              <BadgeCheck className="size-4 fill-brand text-primary-foreground" />
-            )}
+            {creator.verified && <BadgeCheck className="size-4 fill-brand text-white" />}
           </Link>
           <p className="mt-1 truncate text-sm text-muted-foreground">
             {[creator.category, cardLocation].filter(Boolean).join(" · ")} ·{" "}
@@ -741,19 +790,17 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
         >
           <Bookmark className={cn("size-4", saved && "fill-brand text-brand")} />
         </button>
-        <div className="absolute inset-x-4 bottom-4 flex items-end justify-between text-primary-foreground">
-          <div>
+        <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-2 text-white">
+          <div className="min-w-0">
             <div className="flex items-center gap-1">
-              <h3 className="font-display text-xl font-bold">{creator.name}</h3>
-              {creator.verified && (
-                <BadgeCheck className="size-4 fill-brand text-primary-foreground" />
-              )}
+              <h3 className="truncate font-display text-xl font-bold">{creator.name}</h3>
+              {creator.verified && <BadgeCheck className="size-4 shrink-0 fill-brand text-white" />}
             </div>
-            <p className="text-xs text-primary-foreground/80">
+            <p className="truncate text-xs text-white/80">
               {[creator.category, cardLocation].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <div className="flex">
+          <div className="flex shrink-0">
             {creator.platforms.slice(0, 2).map((p) => (
               <PlatformIcon key={p} name={p} />
             ))}
@@ -1055,18 +1102,22 @@ export function LocationSearch({
   onSelectPlace,
   locations: externalLocations,
   placeholder = "Search any city or country",
+  inputId,
 }: {
   value: string;
   onChange: (id: string) => void;
   onSelectPlace?: (place: Place | null) => void;
   locations?: Place[];
   placeholder?: string;
+  inputId?: string;
 }) {
   const [placeList, setPlaceList] = useState<Place[]>(externalLocations ?? []);
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const listboxId = useId();
 
   useEffect(() => {
     if (externalLocations && externalLocations.length > 0 && !text.trim()) {
@@ -1128,19 +1179,66 @@ export function LocationSearch({
         (p.district ?? "").toLowerCase().includes(text.toLowerCase()),
     )
     .slice(0, 8);
+
+  const selectOption = (p: Place) => {
+    setSelectedPlace(p);
+    onSelectPlace?.(p);
+    onChange(p.id);
+    setOpen(false);
+    setActiveIndex(-1);
+  };
+
   return (
     <div className="relative">
       <div className="field flex items-center gap-2">
         <MapPin className="size-4 shrink-0 text-brand" />
         <input
+          id={inputId}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            open && activeIndex >= 0 && matches[activeIndex]
+              ? `${listboxId}-opt-${matches[activeIndex].id}`
+              : undefined
+          }
           className="w-full min-w-0 bg-transparent outline-none"
           value={open ? text : selected ? placeLabel(selected) : text}
           onFocus={() => {
             setOpen(true);
+            setActiveIndex(-1);
             setText("");
           }}
           onBlur={() => setTimeout(() => setOpen(false), 200)}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
+          onKeyDown={(e) => {
+            if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              setOpen(true);
+              return;
+            }
+            if (!open) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setActiveIndex((prev) => (matches.length ? (prev + 1) % matches.length : -1));
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setActiveIndex((prev) =>
+                matches.length ? (prev <= 0 ? matches.length - 1 : prev - 1) : -1,
+              );
+            } else if (e.key === "Enter" && activeIndex >= 0 && matches[activeIndex]) {
+              e.preventDefault();
+              selectOption(matches[activeIndex]);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              setOpen(false);
+              setActiveIndex(-1);
+            }
+          }}
           placeholder={placeholder}
           aria-label="Search location"
         />
@@ -1160,17 +1258,24 @@ export function LocationSearch({
         )}
       </div>
       {open && (
-        <div className="absolute inset-x-0 top-[calc(100%+4px)] z-[1100] max-h-64 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-elevated">
-          {matches.map((p) => (
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label="Matching locations"
+          className="absolute inset-x-0 top-[calc(100%+4px)] z-[1100] max-h-64 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-elevated"
+        >
+          {matches.map((p, idx) => (
             <button
               key={p.id}
-              onMouseDown={() => {
-                setSelectedPlace(p);
-                onSelectPlace?.(p);
-                onChange(p.id);
-                setOpen(false);
-              }}
-              className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-secondary"
+              id={`${listboxId}-opt-${p.id}`}
+              type="button"
+              role="option"
+              aria-selected={idx === activeIndex}
+              onMouseDown={() => selectOption(p)}
+              className={cn(
+                "block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-secondary",
+                idx === activeIndex && "bg-secondary",
+              )}
             >
               <strong className="block">{p.city}</strong>
               <small className="text-muted-foreground">
@@ -1337,6 +1442,7 @@ export function FilterPanel({
   selectedPlace?: Place | null;
   onSelectPlace?: (place: Place | null) => void;
 }) {
+  const filterId = useId();
   const [localLocations, setLocalLocations] = useState<Place[]>([]);
   const [categoryList, setCategoryList] = useState<Category[]>([]);
 
@@ -1388,8 +1494,11 @@ export function FilterPanel({
   return (
     <div className="space-y-6">
       <div>
-        <label className="filter-label">Location</label>
+        <label htmlFor={`${filterId}-location`} className="filter-label">
+          Location
+        </label>
         <LocationSearch
+          inputId={`${filterId}-location`}
           value={search.location}
           locations={activeLocations}
           {...(onSelectPlace ? { onSelectPlace } : {})}
@@ -1397,10 +1506,11 @@ export function FilterPanel({
         />
       </div>
       <div>
-        <label className="filter-label">
+        <label htmlFor={`${filterId}-radius`} className="filter-label">
           Radius {search.radius ? `· ${search.radius} km` : "· exact city"}
         </label>
         <input
+          id={`${filterId}-radius`}
           type="range"
           min={0}
           max={500}
@@ -1418,8 +1528,11 @@ export function FilterPanel({
         ) : null}
       </div>
       <div>
-        <label className="filter-label">Country</label>
+        <label htmlFor={`${filterId}-country`} className="filter-label">
+          Country
+        </label>
         <select
+          id={`${filterId}-country`}
           className="field"
           value={search.country}
           onChange={(e) => setSearch({ country: e.target.value })}
@@ -1433,8 +1546,11 @@ export function FilterPanel({
         </select>
       </div>
       <div>
-        <label className="filter-label">Category</label>
+        <label htmlFor={`${filterId}-category`} className="filter-label">
+          Category
+        </label>
         <select
+          id={`${filterId}-category`}
           className="field"
           value={search.category}
           onChange={(e) => setSearch({ category: e.target.value })}
@@ -1448,40 +1564,51 @@ export function FilterPanel({
         </select>
       </div>
       <div>
-        <label className="filter-label">Social platform</label>
+        <p className="filter-label">Social platform</p>
         <div className="flex flex-wrap gap-2">
-          {platforms.map((x) => (
-            <button
-              key={x}
-              data-active={filters.platforms.includes(x)}
-              onClick={() => setFilters({ ...filters, platforms: toggle(filters.platforms, x) })}
-              className="filter-chip"
-            >
-              {x}
-            </button>
-          ))}
+          {platforms.map((x) => {
+            const active = filters.platforms.includes(x);
+            return (
+              <button
+                key={x}
+                type="button"
+                aria-pressed={active}
+                data-active={active}
+                onClick={() => setFilters({ ...filters, platforms: toggle(filters.platforms, x) })}
+                className="filter-chip"
+              >
+                {x}
+              </button>
+            );
+          })}
         </div>
       </div>
       <div>
-        <label className="filter-label">Language</label>
+        <p className="filter-label">Language</p>
         <div className="flex flex-wrap gap-2">
-          {languages.map((x) => (
-            <button
-              key={x}
-              data-active={filters.languages.includes(x)}
-              onClick={() => setFilters({ ...filters, languages: toggle(filters.languages, x) })}
-              className="filter-chip"
-            >
-              {x}
-            </button>
-          ))}
+          {languages.map((x) => {
+            const active = filters.languages.includes(x);
+            return (
+              <button
+                key={x}
+                type="button"
+                aria-pressed={active}
+                data-active={active}
+                onClick={() => setFilters({ ...filters, languages: toggle(filters.languages, x) })}
+                className="filter-chip"
+              >
+                {x}
+              </button>
+            );
+          })}
         </div>
       </div>
       <div>
-        <label className="filter-label">
+        <label htmlFor={`${filterId}-followers`} className="filter-label">
           Min followers · {filters.minFollowers ? `${filters.minFollowers}K+` : "Any"}
         </label>
         <input
+          id={`${filterId}-followers`}
           type="range"
           className="w-full accent-brand"
           min={0}
@@ -1493,10 +1620,11 @@ export function FilterPanel({
         />
       </div>
       <div>
-        <label className="filter-label">
+        <label htmlFor={`${filterId}-engagement`} className="filter-label">
           Min engagement · {filters.minEngagement ? `${filters.minEngagement}%+` : "Any"}
         </label>
         <input
+          id={`${filterId}-engagement`}
           type="range"
           className="w-full accent-brand"
           min={0}
@@ -1508,8 +1636,11 @@ export function FilterPanel({
         />
       </div>
       <div>
-        <label className="filter-label">Starting price</label>
+        <label htmlFor={`${filterId}-price`} className="filter-label">
+          Starting price
+        </label>
         <select
+          id={`${filterId}-price`}
           className="field"
           value={filters.maxPriceUSD}
           onChange={(e) => setFilters({ ...filters, maxPriceUSD: +e.target.value })}
@@ -1546,25 +1677,81 @@ export function FilterPanel({
   );
 }
 
-export function EmptyState() {
+export function EmptyState({
+  title = "No creators found",
+  description = "Try widening your filters, increasing the radius or searching another location.",
+  action,
+}: {
+  title?: string;
+  description?: string;
+  action?: ReactNode;
+} = {}) {
   return (
     <div className="grid min-h-80 place-items-center rounded-lg border border-dashed border-border bg-secondary/40 p-8 text-center">
       <div>
         <div className="mx-auto grid size-14 place-items-center rounded-full bg-background text-muted-foreground">
           <Search />
         </div>
-        <h3 className="mt-4 font-display text-xl font-bold">No creators found</h3>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Try widening your filters, increasing the radius or searching another location.
-        </p>
+        <h3 className="mt-4 font-display text-xl font-bold">{title}</h3>
+        <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+        {action && <div className="mt-5 flex justify-center">{action}</div>}
       </div>
     </div>
   );
 }
-export function LoadingSkeleton() {
+export function LoadingSkeleton({
+  count = 3,
+  variant = "creator",
+}: {
+  count?: number;
+  variant?: "creator" | "category" | "campaign";
+} = {}) {
+  const items = Array.from({ length: count }, (_, idx) => idx);
+  if (variant === "category") {
+    return (
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {items.map((x) => (
+          <div
+            key={x}
+            className="flex min-h-52 flex-col justify-between rounded-lg border border-border p-6"
+          >
+            <div className="size-11 animate-pulse rounded-lg bg-muted" />
+            <div className="space-y-2.5 pt-8">
+              <div className="h-6 w-2/3 animate-pulse rounded bg-muted" />
+              <div className="h-4 w-full animate-pulse rounded bg-muted" />
+              <div className="h-4 w-1/3 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (variant === "campaign") {
+    return (
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {items.map((x) => (
+          <div key={x} className="space-y-4 rounded-lg border border-border p-5">
+            <div className="flex items-center justify-between">
+              <div className="size-11 animate-pulse rounded-lg bg-muted" />
+              <div className="h-6 w-16 animate-pulse rounded-full bg-muted" />
+            </div>
+            <div className="space-y-2">
+              <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+              <div className="h-5 w-4/5 animate-pulse rounded bg-muted" />
+              <div className="h-10 w-full animate-pulse rounded bg-muted" />
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <div className="h-4 animate-pulse rounded bg-muted" />
+              <div className="h-4 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      {[1, 2, 3].map((x) => (
+      {items.map((x) => (
         <div key={x} className="overflow-hidden rounded-lg border border-border">
           <div className="aspect-[4/4.5] animate-pulse bg-muted" />
           <div className="space-y-3 p-4">

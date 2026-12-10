@@ -162,7 +162,7 @@ function Home() {
             <p className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-[.14em] text-white/75">
               <Sparkles className="size-4 text-brand" /> The creator marketplace
             </p>
-            <h1 className="font-display text-5xl font-extrabold leading-[1.04] tracking-normal sm:text-7xl">
+            <h1 className="font-display text-4xl font-extrabold leading-[1.04] tracking-normal sm:text-6xl lg:text-7xl">
               Find the right influencer for your brand
             </h1>
             <p className="mt-5 max-w-xl text-base leading-7 text-white/75 sm:text-lg">
@@ -216,7 +216,7 @@ function Home() {
         </div>
       </section>
 
-      {liveFeedPosts.length > 0 && (
+      {(loading || error || liveFeedPosts.length > 0) && (
         <section className="page-shell pt-14 pb-4">
           <SectionHeading
             eyebrow="Creator x Brand Collabs"
@@ -230,11 +230,21 @@ function Home() {
               </Button>
             }
           />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {liveFeedPosts.slice(0, 4).map((post) => (
-              <ExploreGridTile key={post.id} post={post} />
-            ))}
-          </div>
+          {loading ? (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((x) => (
+                <div key={x} className="aspect-[4/5] animate-pulse rounded-lg bg-muted" />
+              ))}
+            </div>
+          ) : error ? (
+            <ErrorState message={error} onRetry={loadData} />
+          ) : (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {liveFeedPosts.slice(0, 4).map((post) => (
+                <ExploreGridTile key={post.id} post={post} />
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -256,9 +266,17 @@ function Home() {
         ) : error ? (
           <ErrorState message={error} onRetry={loadData} />
         ) : liveCreators.length === 0 ? (
-          <EmptyState />
+          <EmptyState
+            action={
+              <Button variant="outline" asChild>
+                <Link to="/discover" search={emptyDiscover}>
+                  Browse creator directory
+                </Link>
+              </Button>
+            }
+          />
         ) : (
-          <div className="-mx-4 flex snap-x gap-5 overflow-x-auto px-4 pb-6 sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0 lg:grid-cols-4">
+          <div className="no-scrollbar -mx-4 flex snap-x gap-5 overflow-x-auto px-4 pb-6 sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0 lg:grid-cols-4">
             {liveCreators.slice(0, 4).map((c) => (
               <div key={c.slug} className="min-w-[82vw] snap-start sm:min-w-0">
                 <CreatorCard creator={c} />
@@ -276,11 +294,18 @@ function Home() {
             copy="From home kitchens to gaming rooms, discover creators your audience already trusts."
           />
           {loading ? (
-            <LoadingSkeleton />
+            <LoadingSkeleton variant="category" count={5} />
           ) : error ? (
             <ErrorState message={error} onRetry={loadData} />
           ) : liveCategories.length === 0 ? (
-            <p className="text-center text-muted-foreground py-8">No categories available.</p>
+            <div className="rounded-lg border border-dashed border-border bg-background/60 p-8 text-center">
+              <p className="text-sm text-muted-foreground">No categories available right now.</p>
+              <Button variant="outline" size="sm" className="mt-4" asChild>
+                <Link to="/discover" search={emptyDiscover}>
+                  Explore all creators
+                </Link>
+              </Button>
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {liveCategories.slice(0, 10).map((c, i) => (
@@ -296,7 +321,7 @@ function Home() {
                     </span>
                     <ArrowRight className="size-4 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-brand" />
                   </div>
-                  <h3 className="font-display font-bold">{c.name}</h3>
+                  <h3 className="truncate font-display font-bold">{c.name}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {c.creator_count ?? 0} creators
                   </p>
@@ -315,19 +340,41 @@ function Home() {
         />
         <div className="grid overflow-hidden rounded-xl bg-ink text-white md:grid-cols-[1.1fr_.9fr]">
           <div className="p-7 sm:p-10">
-            <div className="flex flex-wrap gap-2">
-              {livePlaces.slice(0, 10).map((p, i) => (
-                <Link
-                  key={p.id}
-                  to="/discover"
-                  search={{ ...emptyDiscover, location: p.id, radius: 50 }}
-                  className={`rounded-full border px-4 py-2 text-sm transition hover:bg-white hover:text-ink ${i < 3 ? "border-brand bg-brand text-white" : "border-white/20"}`}
-                >
-                  <MapPin className="mr-1 inline size-3" />
-                  {p.city}, {p.countryCode}
-                </Link>
-              ))}
-            </div>
+            {loading ? (
+              <div className="flex flex-wrap gap-2">
+                {Array.from({ length: 8 }, (_, idx) => (
+                  <span
+                    key={idx}
+                    className="h-9 w-28 animate-pulse rounded-full bg-white/10"
+                  />
+                ))}
+              </div>
+            ) : error ? (
+              <div className="space-y-3 text-sm text-white/75">
+                <p>Could not load city highlights right now.</p>
+                <Button type="button" variant="footer" size="sm" onClick={loadData}>
+                  Retry locations
+                </Button>
+              </div>
+            ) : livePlaces.length === 0 ? (
+              <p className="text-sm text-white/75">
+                Explore creators across regions using the interactive world map.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {livePlaces.slice(0, 10).map((p, i) => (
+                  <Link
+                    key={p.id}
+                    to="/discover"
+                    search={{ ...emptyDiscover, location: p.id, radius: 50 }}
+                    className={`rounded-full border px-4 py-2 text-sm transition hover:bg-white hover:text-ink ${i < 3 ? "border-brand bg-brand text-white" : "border-white/20"}`}
+                  >
+                    <MapPin className="mr-1 inline size-3" />
+                    {p.city}, {p.countryCode}
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
           <div className="flex min-h-72 items-end bg-gradient-to-br from-brand via-brand to-success p-8">
             <div>
@@ -360,12 +407,15 @@ function Home() {
           }
         />
         {loading ? (
-          <LoadingSkeleton />
+          <LoadingSkeleton variant="campaign" count={3} />
         ) : error ? (
           <ErrorState message={error} onRetry={loadData} />
         ) : liveCampaigns.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted-foreground">
-            No open campaigns at the moment.
+            <p>No open campaigns at the moment.</p>
+            <Button variant="outline" size="sm" className="mt-4" asChild>
+              <Link to="/campaigns">View campaigns board</Link>
+            </Button>
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-3">

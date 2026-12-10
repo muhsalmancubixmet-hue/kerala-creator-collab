@@ -38,11 +38,36 @@ import {
   type PublicSocialPost,
 } from "@/services/social-feed-api";
 
+type FeedFilter = "ALL" | "REEL" | "IMAGE" | "COLLAB" | "SAVED";
+type FeedSort = "recent" | "trending";
+
 type ViewerSearch = {
   filter?: string;
   sort?: string;
   q?: string;
 };
+
+type BackFeedSearch = {
+  filter?: FeedFilter;
+  sort?: FeedSort;
+  q?: string;
+};
+
+const VALID_FILTERS = new Set<FeedFilter>(["ALL", "REEL", "IMAGE", "COLLAB", "SAVED"]);
+
+function toBackFeedSearch(search: ViewerSearch): BackFeedSearch {
+  const out: BackFeedSearch = {};
+  if (search.filter && VALID_FILTERS.has(search.filter as FeedFilter)) {
+    out.filter = search.filter as FeedFilter;
+  }
+  if (search.sort === "recent" || search.sort === "trending") {
+    out.sort = search.sort;
+  }
+  if (search.q) {
+    out.q = search.q;
+  }
+  return out;
+}
 
 export const Route = createFileRoute("/post/$postId")({
   validateSearch: (raw: Record<string, unknown>): ViewerSearch => ({
@@ -98,13 +123,15 @@ function ScrollViewerSlide({
   index,
   total,
   scrollRoot,
+  backFeedSearch,
   onScrolledIntoView,
 }: {
   post: PublicSocialPost;
   isActive: boolean;
   index: number;
   total: number;
-  scrollRoot: HTMLDivElement | null;
+  scrollRoot: HTMLElement | null;
+  backFeedSearch: BackFeedSearch;
   onScrolledIntoView: (postId: string) => void;
 }) {
   const navigate = useNavigate();
@@ -115,6 +142,7 @@ function ScrollViewerSlide({
   const [slideIdx, setSlideIdx] = useState(0);
   const [muted, setMuted] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [mediaFailed, setMediaFailed] = useState(false);
   const saved = savedPostIds.has(post.id);
   const matchedSaved = savedPosts.find((p) => p.id === post.id);
   const [savesCount, setSavesCount] = useState(post.saves_count);
@@ -125,6 +153,10 @@ function ScrollViewerSlide({
 
   const slides = post.media_items || [];
   const activeSlide = slides[slideIdx] || slides[0];
+
+  useEffect(() => {
+    setMediaFailed(false);
+  }, [activeSlide?.id]);
   const creatorActor = [post.author, ...post.accepted_collaborators].find(
     (a) => a.role === "CREATOR",
   );
@@ -191,6 +223,7 @@ function ScrollViewerSlide({
   const handleShare = async () => {
     if (typeof window === "undefined") return;
     const shareUrl = `${window.location.origin}/post/${post.id}`;
+    let shared = false;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -198,13 +231,27 @@ function ScrollViewerSlide({
           text: post.caption || "Check out this Creator showcase",
           url: shareUrl,
         });
-      } else {
-        await navigator.clipboard?.writeText(shareUrl);
-        toast.success("Post link copied! Opening this link plays this exact post.");
+        shared = true;
       }
-    } catch {
-      await navigator.clipboard?.writeText(shareUrl);
-      toast.success("Post link copied to clipboard!");
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+    }
+    if (!shared) {
+      try {
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(shareUrl);
+          toast.success("Post link copied to clipboard!");
+          shared = true;
+        } else {
+          toast.error("Could not copy post link");
+          return;
+        }
+      } catch {
+        toast.error("Could not copy post link");
+        return;
+      }
     }
     const updated = await trackPublicPostMetric(post.id, "share");
     if (updated) setSharesCount(updated.shares_count);
@@ -241,12 +288,16 @@ function ScrollViewerSlide({
               onClick={() => toggleVideoPlayPause(mobileVideoRef.current)}
               className="h-full w-full object-contain"
             />
-          ) : (
+          ) : !mediaFailed ? (
             <img
               src={activeSlide.media_url}
               alt={post.caption || "Showcase media"}
+              loading="lazy"
+              onError={() => setMediaFailed(true)}
               className="h-full w-full object-contain"
             />
+          ) : (
+            <div className="text-xs text-white/60">Media unavailable</div>
           )
         ) : (
           <div className="text-xs text-white/60">Media unavailable</div>
@@ -260,8 +311,9 @@ function ScrollViewerSlide({
         <div className="absolute inset-x-3 top-3 z-20 flex items-center justify-between gap-2">
           <Link
             to="/feed"
+            search={backFeedSearch}
             aria-label="Back to Explore Feed"
-            className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md"
           >
             <ArrowLeft className="size-3.5" /> Explore
           </Link>
@@ -358,8 +410,8 @@ function ScrollViewerSlide({
         </div>
 
         {/* Mobile Bottom-Left Creator Attribution + Clamped Description + Collaborate CTA */}
-        <div className="absolute bottom-4 left-3 right-16 z-20 space-y-2 text-white">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="absolute bottom-5 left-3 right-16 z-20 space-y-2.5 pb-[env(safe-area-inset-bottom)] text-white">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Link to={actorRoute(post.author)} className="flex min-w-0 items-center gap-2">
               <img
                 src={
@@ -367,6 +419,11 @@ function ScrollViewerSlide({
                   `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`
                 }
                 alt={post.author.display_name}
+                loading="lazy"
+                onError={(e) => {
+                  const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`;
+                  if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                }}
                 className="size-9 shrink-0 rounded-full border border-white/70 object-cover"
               />
               <div className="min-w-0">
@@ -385,7 +442,7 @@ function ScrollViewerSlide({
             <button
               type="button"
               onClick={handleConnectClick}
-              className="rounded-md border border-white/40 bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md hover:bg-brand hover:border-brand"
+              className="inline-flex min-h-9 items-center rounded-md border border-white/40 bg-white/15 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md hover:border-brand hover:bg-brand"
             >
               {ctaTarget.role === "CREATOR" ? "Collaborate" : "View Brand"}
             </button>
@@ -428,12 +485,16 @@ function ScrollViewerSlide({
                 preload="metadata"
                 className="h-full max-h-full w-full object-contain"
               />
-            ) : (
+            ) : !mediaFailed ? (
               <img
                 src={activeSlide.media_url}
                 alt={post.caption || "Showcase media"}
+                loading="lazy"
+                onError={() => setMediaFailed(true)}
                 className="h-full max-h-full w-full object-contain"
               />
+            ) : (
+              <div className="text-xs text-white/60">Media unavailable</div>
             )
           ) : (
             <div className="text-xs text-white/60">Media unavailable</div>
@@ -472,9 +533,15 @@ function ScrollViewerSlide({
               </button>
               <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
                 {slides.map((s, idx) => (
-                  <span
+                  <button
                     key={s.id}
-                    className={`size-2 rounded-full ${idx === slideIdx ? "bg-white" : "bg-white/40"}`}
+                    type="button"
+                    aria-label={`Go to slide ${idx + 1} of ${slides.length}`}
+                    aria-current={idx === slideIdx || undefined}
+                    onClick={() => setSlideIdx(idx)}
+                    className={`size-2 rounded-full transition ${
+                      idx === slideIdx ? "bg-white scale-110" : "bg-white/40 hover:bg-white/75"
+                    }`}
                   />
                 ))}
               </div>
@@ -745,12 +812,14 @@ function ScrollFeedPostViewerPage() {
   const filterVal = search.filter;
   const sortVal = search.sort;
   const queryVal = search.q;
+  const backFeedSearch = toBackFeedSearch(search);
 
   const [feedQueue, setFeedQueue] = useState<PublicSocialPost[]>([initialPost]);
   const [activePostId, setActivePostId] = useState<string>(initialPost.id);
   const [hasNext, setHasNext] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [scrollRootEl, setScrollRootEl] = useState<HTMLDivElement | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const [scrollRootEl, setScrollRootEl] = useState<HTMLElement | null>(null);
   const activePostIdRef = useRef<string>(initialPost.id);
   const loadedInitialIdRef = useRef<string>(initialPost.id);
   const nextPageRef = useRef(2);
@@ -766,6 +835,7 @@ function ScrollFeedPostViewerPage() {
     setActivePostId(initialPost.id);
     setHasNext(false);
     setLoadingMore(false);
+    setLoadMoreError(false);
     nextPageRef.current = 2;
     loadingMoreRef.current = false;
     scrollRootEl?.scrollTo({ top: 0 });
@@ -806,6 +876,7 @@ function ScrollFeedPostViewerPage() {
     if (filterVal === "SAVED" || !hasNext || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
+    setLoadMoreError(false);
     try {
       const res = await getPublicFeed(
         buildFeedQuery({ filter: filterVal, sort: sortVal, q: queryVal }, nextPageRef.current),
@@ -821,7 +892,8 @@ function ScrollFeedPostViewerPage() {
         });
       }
     } catch {
-      // Preserve loaded queue on transient error
+      setLoadMoreError(true);
+      toast.error("Couldn't load more posts.");
     } finally {
       loadingMoreRef.current = false;
       setLoadingMore(false);
@@ -847,10 +919,10 @@ function ScrollFeedPostViewerPage() {
 
   // Preload subsequent feed pages when approaching queue tail
   useEffect(() => {
-    if (hasNext && currentIdx >= Math.max(0, feedQueue.length - 3)) {
+    if (hasNext && !loadMoreError && currentIdx >= Math.max(0, feedQueue.length - 3)) {
       void loadNextPage();
     }
-  }, [currentIdx, feedQueue.length, hasNext, loadNextPage]);
+  }, [currentIdx, feedQueue.length, hasNext, loadMoreError, loadNextPage]);
 
   const scrollToIndex = useCallback(
     (targetIdx: number) => {
@@ -878,6 +950,19 @@ function ScrollFeedPostViewerPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) {
+        return;
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
         scrollToOffset(1);
@@ -928,7 +1013,7 @@ function ScrollFeedPostViewerPage() {
       {/* Desktop Sub-Header Controls (hidden on mobile fullscreen Reels mode) */}
       <div className="page-shell hidden shrink-0 items-center justify-between gap-3 py-2.5 lg:flex">
         <Button variant="ghost" size="sm" asChild>
-          <Link to="/feed">
+          <Link to="/feed" search={backFeedSearch}>
             <ArrowLeft className="size-4" /> Back to Explore Feed
           </Link>
         </Button>
@@ -961,7 +1046,8 @@ function ScrollFeedPostViewerPage() {
       </div>
 
       {/* Snap-Scroll Reels & Showcase Container (touch snap on mobile, discrete wheel on desktop) */}
-      <div
+      <main
+        id="main-content"
         ref={setScrollRootEl}
         className="relative flex-1 min-h-0 snap-y snap-mandatory overflow-y-auto no-scrollbar lg:snap-none"
       >
@@ -972,6 +1058,7 @@ function ScrollFeedPostViewerPage() {
             index={idx}
             total={feedQueue.length}
             scrollRoot={scrollRootEl}
+            backFeedSearch={backFeedSearch}
             isActive={post.id === activePostId}
             onScrolledIntoView={handleScrolledIntoView}
           />
@@ -981,6 +1068,14 @@ function ScrollFeedPostViewerPage() {
             Loading more showcase posts...
           </p>
         )}
+        {!loadingMore && loadMoreError && hasNext && (
+          <div className="flex flex-col items-center justify-center gap-2 py-6 text-center text-xs text-muted-foreground">
+            <span>Could not load more posts.</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => void loadNextPage()}>
+              Retry loading more
+            </Button>
+          </div>
+        )}
         {!loadingMore && !hasNext && feedQueue.length > 0 && (
           <div className="flex flex-col items-center justify-center gap-2 py-6 text-center text-xs text-muted-foreground">
             <span>You&apos;ve reached the end of this showcase ({feedQueue.length} posts)</span>
@@ -989,12 +1084,14 @@ function ScrollFeedPostViewerPage() {
                 Back to Top
               </Button>
               <Button size="sm" asChild>
-                <Link to="/feed">Explore Full Feed</Link>
+                <Link to="/feed" search={backFeedSearch}>
+                  Explore Full Feed
+                </Link>
               </Button>
             </div>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

@@ -37,25 +37,30 @@ export const Route = createFileRoute("/business/$slug")({
 function BusinessShowcasePage() {
   const data = Route.useLoaderData();
   const { business, results: posts } = data;
-  const { openTargetPortalWithSSO } = useMarketplaceAuth();
+  const { user, openTargetPortalWithSSO } = useMarketplaceAuth();
+  const isBusinessRole = user?.role === "BUSINESS";
 
   return (
     <Layout>
       <section className="border-b border-border bg-secondary/40 py-12">
         <div className="page-shell flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
+          <div className="flex min-w-0 items-start gap-4">
             <img
               src={
                 business.logo_url ||
                 `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(business.company_name)}`
               }
               alt={business.company_name}
-              className="size-20 rounded-2xl border border-border bg-card object-cover shadow-sm"
+              onError={(e) => {
+                const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(business.company_name)}`;
+                if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+              }}
+              className="size-20 shrink-0 rounded-2xl border border-border bg-card object-cover shadow-sm"
             />
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-3xl font-extrabold">{business.company_name}</h1>
-                {business.verified && <BadgeCheck className="size-5 text-brand" />}
+                {business.verified && <BadgeCheck className="size-5 shrink-0 text-brand" />}
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                 {business.handle && (
@@ -78,9 +83,18 @@ function BusinessShowcasePage() {
             </div>
           </div>
 
-          <Button onClick={() => void openTargetPortalWithSSO("business", "/posts")}>
-            Manage Brand Posts
-          </Button>
+          {isBusinessRole ? (
+            <Button
+              className="shrink-0"
+              onClick={() => void openTargetPortalWithSSO("business", "/posts")}
+            >
+              Manage Brand Posts
+            </Button>
+          ) : (
+            <Button className="shrink-0" asChild>
+              <Link to="/campaigns">View Open Campaigns</Link>
+            </Button>
+          )}
         </div>
       </section>
 
@@ -97,6 +111,9 @@ function BusinessShowcasePage() {
             <p className="mt-2 text-sm text-muted-foreground">
               No public collab posts approved by {business.company_name} yet.
             </p>
+            <Button variant="outline" size="sm" className="mt-4" asChild>
+              <Link to="/feed">Explore Feed</Link>
+            </Button>
           </div>
         ) : (
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

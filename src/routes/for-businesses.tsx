@@ -105,9 +105,9 @@ function Business() {
   return (
     <Layout>
       <section className="page-shell grid gap-10 py-12 lg:grid-cols-[.9fr_1.1fr] lg:items-center">
-        <div>
+        <div className="min-w-0">
           <p className="eyebrow">For businesses</p>
-          <h1 className="font-display text-5xl font-extrabold leading-[1.06] sm:text-6xl">
+          <h1 className="font-display text-4xl font-extrabold leading-[1.06] sm:text-5xl lg:text-6xl">
             Global reach. Local influence.
           </h1>
           <p className="mt-5 max-w-xl text-lg leading-8 text-muted-foreground">
@@ -134,7 +134,7 @@ function Business() {
               </Button>
             )}
           </div>
-          <div className="mt-8 flex gap-8 text-sm">
+          <div className="mt-8 flex flex-wrap gap-6 text-sm tabular-nums sm:gap-8">
             <span>
               <strong className="block font-display text-2xl">
                 {creatorTotal > 0 ? creatorTotal : "Verified"}
@@ -166,16 +166,24 @@ function Business() {
           <div className="absolute bottom-4 left-4 right-4 rounded-lg bg-background/95 p-4 shadow-elevated backdrop-blur">
             <p className="text-xs font-bold uppercase text-brand">Smart creator match</p>
             <div className="mt-2 flex items-center justify-between gap-3">
-              <span className="truncate font-bold">
-                {leadCreator
-                  ? [
-                      leadCreator.category ? `${leadCreator.category} creators` : "Creators",
-                      leadCity,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  : "Filter by niche, city & reach"}
-              </span>
+              {leadCreator ? (
+                <Link
+                  to="/creator/$slug"
+                  params={{ slug: leadCreator.slug }}
+                  className="truncate font-bold hover:text-brand"
+                >
+                  {[
+                    leadCreator.category ? `${leadCreator.category} creators` : "Creators",
+                    leadCity,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Link>
+              ) : (
+                <Link to="/discover" search={emptyDiscover} className="truncate font-bold hover:text-brand">
+                  Filter by niche, city & reach
+                </Link>
+              )}
               <span className="shrink-0 text-sm text-muted-foreground">
                 {creatorTotal > 0 ? `${creatorTotal} active` : "Live directory"}
               </span>
@@ -229,12 +237,12 @@ function Business() {
         )}
       </section>
       <section className="page-shell">
-        <div className="rounded-xl bg-ink p-10 text-primary-foreground sm:p-14">
+        <div className="rounded-xl bg-ink p-8 text-white sm:p-14">
           <Sparkles className="text-brand" />
-          <h2 className="mt-5 max-w-2xl font-display text-4xl font-extrabold">
+          <h2 className="mt-5 max-w-2xl font-display text-3xl font-extrabold sm:text-4xl">
             Your next campaign already has a local voice.
           </h2>
-          <p className="mt-4 text-primary-foreground/65">
+          <p className="mt-4 text-white/75">
             Find it today with a free business profile.
           </p>
           {user?.role === "BUSINESS" ? (

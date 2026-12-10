@@ -72,7 +72,7 @@ export function CampaignDetailDialog({ campaign, open, onOpenChange }: CampaignD
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 pr-8">
             <div className="flex items-center gap-2">
               <span className="grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">
                 <BriefcaseBusiness className="size-4" />

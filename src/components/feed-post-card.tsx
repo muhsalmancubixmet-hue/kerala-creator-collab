@@ -98,6 +98,7 @@ export function ExploreGridTile({
   const firstSlide = post.media_items?.[0];
   const isVideo = firstSlide?.media_type === "VIDEO";
   const isCarousel = (post.media_items?.length || 0) > 1;
+  const [imgFailed, setImgFailed] = useState(false);
 
   return (
     <Link
@@ -108,11 +109,12 @@ export function ExploreGridTile({
     >
       {firstSlide ? (
         isVideo ? (
-          firstSlide.thumbnail_url ? (
+          firstSlide.thumbnail_url && !imgFailed ? (
             <img
               src={firstSlide.thumbnail_url}
               alt={post.caption || "Reel thumbnail"}
               loading="lazy"
+              onError={() => setImgFailed(true)}
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
             />
           ) : (
@@ -124,13 +126,18 @@ export function ExploreGridTile({
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
             />
           )
-        ) : (
+        ) : !imgFailed ? (
           <img
             src={firstSlide.media_url}
             alt={post.caption || "Explore showcase"}
             loading="lazy"
+            onError={() => setImgFailed(true)}
             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
           />
+        ) : (
+          <div className="grid h-full place-items-center text-xs text-white/60">
+            Preview unavailable
+          </div>
         )
       ) : (
         <div className="grid h-full place-items-center text-xs text-white/60">No media</div>
@@ -148,13 +155,11 @@ export function ExploreGridTile({
             </span>
           )}
         </div>
-        <div className="grid size-7 place-items-center rounded-full bg-black/55 text-white backdrop-blur-xs">
-          {isVideo ? (
-            <Play className="size-3.5 fill-current" />
-          ) : isCarousel ? (
-            <Layers className="size-3.5" />
-          ) : null}
-        </div>
+        {(isVideo || isCarousel) && (
+          <div className="grid size-7 place-items-center rounded-full bg-black/55 text-white backdrop-blur-xs">
+            {isVideo ? <Play className="size-3.5 fill-current" /> : <Layers className="size-3.5" />}
+          </div>
+        )}
       </div>
 
       {/* Bottom Compact Attribution & Hover Stats */}
@@ -165,7 +170,7 @@ export function ExploreGridTile({
         >
           {post.author.display_name || `@${post.author.handle}`}
           {post.accepted_collaborators?.length > 0 && (
-            <span className="text-brand-soft">
+            <span className="text-white/90">
               {" "}
               ×{" "}
               {post.accepted_collaborators[0]?.display_name ||
@@ -202,6 +207,7 @@ export function FeedPostCard({
   const [savesCount, setSavesCount] = useState(post.saves_count);
   const [viewsCount, setViewsCount] = useState(post.views_count);
   const [sharesCount, setSharesCount] = useState(post.shares_count);
+  const [mediaFailed, setMediaFailed] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewTrackedRef = useRef(false);
 
@@ -211,6 +217,10 @@ export function FeedPostCard({
 
   const slides = post.media_items || [];
   const activeSlide = slides[slideIdx] || slides[0];
+
+  useEffect(() => {
+    setMediaFailed(false);
+  }, [activeSlide?.id]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -244,13 +254,20 @@ export function FeedPostCard({
   };
 
   const handleShare = async () => {
-    if (typeof window !== "undefined") {
-      const shareUrl = `${window.location.origin}/post/${post.id}`;
-      void navigator.clipboard?.writeText(shareUrl);
-      toast.success("Post link copied to clipboard!");
-      const updated = await trackPublicPostMetric(post.id, "share");
-      if (updated) setSharesCount(updated.shares_count);
-      else setSharesCount((s) => s + 1);
+    if (typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}/post/${post.id}`;
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("Post link copied to clipboard!");
+        const updated = await trackPublicPostMetric(post.id, "share");
+        if (updated) setSharesCount(updated.shares_count);
+        else setSharesCount((s) => s + 1);
+      } else {
+        toast.error("Could not copy post link");
+      }
+    } catch {
+      toast.error("Could not copy post link");
     }
   };
 
@@ -266,6 +283,11 @@ export function FeedPostCard({
                   `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`
                 }
                 alt={post.author.display_name}
+                loading="lazy"
+                onError={(e) => {
+                  const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`;
+                  if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                }}
                 className="size-8 rounded-full border-2 border-background object-cover"
               />
             </Link>
@@ -277,6 +299,11 @@ export function FeedPostCard({
                     `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(collab.display_name)}`
                   }
                   alt={collab.display_name}
+                  loading="lazy"
+                  onError={(e) => {
+                    const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(collab.display_name)}`;
+                    if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                  }}
                   className="size-8 rounded-full border-2 border-background object-cover"
                 />
               </Link>
@@ -320,6 +347,7 @@ export function FeedPostCard({
           to="/post/$postId"
           params={{ postId: post.id }}
           title="Open in scroll viewer"
+          aria-label={`Open ${post.author.display_name || "creator"}'s post in scroll viewer`}
           className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
           <ExternalLink className="size-3.5" />
@@ -343,13 +371,18 @@ export function FeedPostCard({
               preload="metadata"
               className="h-full w-full object-cover"
             />
-          ) : (
+          ) : !mediaFailed ? (
             <img
               src={activeSlide.media_url}
               alt={post.caption || "Showcase post"}
               loading="lazy"
+              onError={() => setMediaFailed(true)}
               className="h-full w-full object-cover"
             />
+          ) : (
+            <div className="grid h-full place-items-center text-xs text-white/60">
+              Media unavailable
+            </div>
           )
         ) : (
           <div className="grid h-full place-items-center text-xs text-white/60">
@@ -386,11 +419,17 @@ export function FeedPostCard({
             >
               <ChevronRight className="size-4" />
             </button>
-            <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1">
+            <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1.5">
               {slides.map((s, idx) => (
-                <span
+                <button
                   key={s.id}
-                  className={`size-1.5 rounded-full ${idx === slideIdx ? "bg-white" : "bg-white/40"}`}
+                  type="button"
+                  aria-label={`Go to slide ${idx + 1} of ${slides.length}`}
+                  aria-current={idx === slideIdx || undefined}
+                  onClick={() => setSlideIdx(idx)}
+                  className={`size-2 rounded-full transition ${
+                    idx === slideIdx ? "bg-white scale-110" : "bg-white/45 hover:bg-white/75"
+                  }`}
                 />
               ))}
             </div>

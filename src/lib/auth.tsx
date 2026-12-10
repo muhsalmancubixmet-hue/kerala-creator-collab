@@ -469,6 +469,7 @@ export function MarketplaceAuthProvider({ children }: { children: ReactNode }) {
           <div className="grid grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"
+              aria-pressed={portalChoice === "business"}
               onClick={() => {
                 setPortalChoice("business");
                 setAuthError("");
@@ -491,6 +492,7 @@ export function MarketplaceAuthProvider({ children }: { children: ReactNode }) {
 
             <button
               type="button"
+              aria-pressed={portalChoice === "creator"}
               onClick={() => {
                 setPortalChoice("creator");
                 setAuthError("");
@@ -514,7 +516,10 @@ export function MarketplaceAuthProvider({ children }: { children: ReactNode }) {
 
           <form onSubmit={handleLoginSubmit} className="space-y-3.5 pt-1">
             {authError && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+              >
                 <p className="font-medium">{authError}</p>
                 {suggestedSwitchPortal && (
                   <button

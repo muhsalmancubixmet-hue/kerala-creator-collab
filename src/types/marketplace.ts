@@ -11,8 +11,8 @@ export interface Place {
   region?: string | undefined;
   district?: string | undefined;
   area?: string | undefined;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
 }
 
 export interface Service {

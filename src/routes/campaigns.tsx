@@ -9,10 +9,15 @@ import {
   LoadingSkeleton,
   pageMeta,
 } from "@/components/marketplace";
+import { CampaignDetailDialog } from "@/components/campaign-dialog";
 import { useMarketplaceAuth } from "@/lib/auth";
-import { countries } from "@/data/marketplace";
 import type { Campaign, Category } from "@/types/marketplace";
-import { getMarketplaceCampaigns, getMarketplaceCategories } from "@/services/marketplace-api";
+import {
+  getMarketplaceCampaignDetail,
+  getMarketplaceCampaigns,
+  getMarketplaceCategories,
+  getMarketplaceLocations,
+} from "@/services/marketplace-api";
 
 export const Route = createFileRoute("/campaigns")({
   head: () =>
@@ -25,14 +30,19 @@ export const Route = createFileRoute("/campaigns")({
 
 function Campaigns() {
   const { openTargetPortalWithSSO } = useMarketplaceAuth();
+  const [searchInput, setSearchInput] = useState("");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [country, setCountry] = useState("");
   const [sort, setSort] = useState("new");
   const [categoriesList, setCategoriesList] = useState<Category[]>([]);
+  const [countryOptions, setCountryOptions] = useState<Array<{ code: string; name: string }>>([]);
   const [campaignPool, setCampaignPool] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+  const [sharedCampaign, setSharedCampaign] = useState<Campaign | null>(null);
+  const [sharedDialogOpen, setSharedDialogOpen] = useState(false);
 
   useEffect(() => {
     getMarketplaceCategories()
@@ -40,6 +50,42 @@ function Campaigns() {
         if (res && res.length > 0) setCategoriesList(res);
       })
       .catch(() => {});
+
+    getMarketplaceLocations()
+      .then((places) => {
+        const seen = new Map<string, string>();
+        places.forEach((p) => {
+          const code = p.countryCode || p.country;
+          const name = p.country || p.countryCode;
+          if (code && name && !seen.has(code)) {
+            seen.set(code, name);
+          }
+        });
+        setCountryOptions(
+          Array.from(seen.entries())
+            .map(([code, name]) => ({ code, name }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const campaignId = new URLSearchParams(window.location.search).get("campaign");
+    if (!campaignId) return;
+    let active = true;
+    getMarketplaceCampaignDetail(campaignId)
+      .then((detail) => {
+        if (active && detail) {
+          setSharedCampaign(detail);
+          setSharedDialogOpen(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -69,7 +115,13 @@ function Campaigns() {
     return () => {
       active = false;
     };
-  }, [cat, q, country, sort]);
+  }, [cat, q, country, sort, retryCount]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setQ(searchInput.trim());
+    setRetryCount((c) => c + 1);
+  };
 
   return (
     <Layout>
@@ -99,13 +151,21 @@ function Campaigns() {
             </div>
           </div>
 
-          <div className="mt-8 grid max-w-4xl gap-3 rounded-lg bg-background p-3 text-foreground sm:grid-cols-[1fr_.6fr_.6fr_auto]">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="mt-8 grid max-w-4xl gap-3 rounded-lg bg-background p-3 text-foreground sm:grid-cols-[1fr_.6fr_.6fr_auto]"
+          >
             <label className="flex items-center gap-2 px-2">
               <Search className="size-4 text-muted-foreground" />
               <input
                 className="w-full bg-transparent text-sm outline-none"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
+                value={searchInput}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  if (!e.target.value.trim() && q) {
+                    setQ("");
+                  }
+                }}
                 placeholder="Search opportunities"
               />
             </label>
@@ -120,14 +180,14 @@ function Campaigns() {
             <select className="field" value={country} onChange={(e) => setCountry(e.target.value)}>
               <option value="">Anywhere</option>
               <option value="remote">Remote only</option>
-              {countries.map((l) => (
-                <option key={l} value={l}>
-                  {l}
+              {countryOptions.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
                 </option>
               ))}
             </select>
-            <Button onClick={() => {}}>Search</Button>
-          </div>
+            <Button type="submit">Search</Button>
+          </form>
         </div>
       </section>
 
@@ -150,12 +210,7 @@ function Campaigns() {
         {loading ? (
           <LoadingSkeleton />
         ) : error ? (
-          <ErrorState
-            message={error}
-            onRetry={() => {
-              setSort((prev) => (prev === "new" ? "new " : "new"));
-            }}
-          />
+          <ErrorState message={error} onRetry={() => setRetryCount((c) => c + 1)} />
         ) : campaignPool.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border p-12 text-center text-muted-foreground">
             <h3 className="font-display text-lg font-bold">No campaigns found</h3>
@@ -171,6 +226,12 @@ function Campaigns() {
           </div>
         )}
       </section>
+
+      <CampaignDetailDialog
+        campaign={sharedCampaign}
+        open={sharedDialogOpen}
+        onOpenChange={setSharedDialogOpen}
+      />
     </Layout>
   );
 }

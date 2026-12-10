@@ -1,17 +1,12 @@
-import { useState } from "react";
 import {
   BriefcaseBusiness,
-  Building,
-  Calendar,
   CheckCircle2,
   CircleDollarSign,
   Clock3,
   ExternalLink,
   Film,
-  Globe,
   MapPin,
   Share2,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -43,10 +38,33 @@ export function CampaignDetailDialog({ campaign, open, onOpenChange }: CampaignD
     void openTargetPortalWithSSO("creator", `/campaigns/${campaign.id}/apply`);
   };
 
-  const handleShare = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
-      toast.success("Opportunity link copied to clipboard");
+  const handleShare = async () => {
+    if (typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}/campaigns?campaign=${encodeURIComponent(campaign.id)}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${campaign.title} — ${campaign.business}`,
+          text: campaign.description || "Check out this creator campaign opportunity.",
+          url: shareUrl,
+        });
+        toast.success("Campaign link shared");
+        return;
+      }
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+    }
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("Campaign link copied to clipboard");
+      } else {
+        toast.error("Unable to share campaign link");
+      }
+    } catch {
+      toast.error("Could not copy campaign link");
     }
   };
 
@@ -135,20 +153,31 @@ export function CampaignDetailDialog({ campaign, open, onOpenChange }: CampaignD
             <p className="mt-2 text-sm font-medium text-foreground">
               {campaign.deliverables || "Short-form video content and social media coverage."}
             </p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1 rounded bg-secondary px-2.5 py-1">
-                <CheckCircle2 className="size-3 text-success" /> Usage Rights: 6 Months Digital
-              </span>
-              <span className="inline-flex items-center gap-1 rounded bg-secondary px-2.5 py-1">
-                <CheckCircle2 className="size-3 text-success" /> Platform:{" "}
-                {campaign.platform || "Instagram"}
-              </span>
-            </div>
+            {(campaign.platform || campaign.target_audience) && (
+              <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                {campaign.platform && (
+                  <span className="inline-flex items-center gap-1 rounded bg-secondary px-2.5 py-1">
+                    <CheckCircle2 className="size-3 text-success" /> Platform: {campaign.platform}
+                  </span>
+                )}
+                {campaign.target_audience && (
+                  <span className="inline-flex items-center gap-1 rounded bg-secondary px-2.5 py-1">
+                    <CheckCircle2 className="size-3 text-success" /> Audience:{" "}
+                    {campaign.target_audience}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
         <DialogFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border pt-4">
-          <Button variant="outline" size="sm" onClick={handleShare} className="w-full sm:w-auto">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleShare()}
+            className="w-full sm:w-auto"
+          >
             <Share2 className="size-4" /> Share Brief
           </Button>
           <div className="flex items-center gap-2 w-full sm:w-auto">

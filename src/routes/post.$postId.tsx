@@ -231,9 +231,7 @@ function ScrollViewerSlide({
               ref={mobileVideoRef}
               key={`mob-${activeSlide.id}`}
               src={
-                activeSlide.thumbnail_url
-                  ? activeSlide.media_url
-                  : `${activeSlide.media_url}#t=0.5`
+                activeSlide.thumbnail_url ? activeSlide.media_url : `${activeSlide.media_url}#t=0.5`
               }
               poster={activeSlide.thumbnail_url || undefined}
               playsInline
@@ -539,9 +537,7 @@ function ScrollViewerSlide({
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span>
                     @{post.author.handle || post.author.role.toLowerCase()}
-                    {post.accepted_collaborators.map((c) =>
-                      c.handle ? ` × @${c.handle}` : "",
-                    )}
+                    {post.accepted_collaborators.map((c) => (c.handle ? ` × @${c.handle}` : ""))}
                   </span>
                   {post.created_at && (
                     <span className="inline-flex items-center gap-1">
@@ -907,8 +903,8 @@ function ScrollFeedPostViewerPage() {
       if (scrollableAside && scrollableAside.scrollHeight > scrollableAside.clientHeight + 4) {
         const atTop = scrollableAside.scrollTop <= 0 && e.deltaY < 0;
         const atBottom =
-          scrollableAside.scrollTop + scrollableAside.clientHeight >= scrollableAside.scrollHeight - 2 &&
-          e.deltaY > 0;
+          scrollableAside.scrollTop + scrollableAside.clientHeight >=
+            scrollableAside.scrollHeight - 2 && e.deltaY > 0;
         if (!atTop && !atBottom) return;
       }
 

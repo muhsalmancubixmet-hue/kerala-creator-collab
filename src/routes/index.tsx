@@ -22,7 +22,7 @@ import { StandardCreatorPortfolio } from "@/components/standard-portfolio";
 import type { Creator, Campaign, Category, Place } from "@/types/marketplace";
 import {
   getMarketplaceCampaigns,
-  getMarketplaceCreators,
+  getMarketplacePaginatedCreators,
   getMarketplaceCategories,
   getMarketplaceLocations,
 } from "@/services/marketplace-api";
@@ -99,20 +99,22 @@ function IndexRoute() {
 function Home() {
   const { user, openTargetPortalWithSSO } = useMarketplaceAuth();
   const [liveCreators, setLiveCreators] = useState<Creator[]>([]);
+  const [totalCreators, setTotalCreators] = useState<number>(0);
   const [liveCampaigns, setLiveCampaigns] = useState<Campaign[]>([]);
   const [liveCategories, setLiveCategories] = useState<Category[]>([]);
   const [livePlaces, setLivePlaces] = useState<Place[]>([]);
   const [liveFeedPosts, setLiveFeedPosts] = useState<PublicSocialPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
-  const loadData = () => {
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
 
     Promise.all([
-      getMarketplaceCreators({ page_size: 8 }),
+      getMarketplacePaginatedCreators({ page_size: 8 }),
       getMarketplaceCampaigns(),
       getMarketplaceCategories(),
       getMarketplaceLocations(),
@@ -120,7 +122,8 @@ function Home() {
     ])
       .then(([creatorsRes, campaignsRes, categoriesRes, placesRes, feedRes]) => {
         if (!active) return;
-        setLiveCreators(creatorsRes || []);
+        setLiveCreators(creatorsRes?.results || []);
+        setTotalCreators(creatorsRes?.count || 0);
         setLiveCampaigns(campaignsRes || []);
         setLiveCategories(categoriesRes || []);
         setLivePlaces(placesRes || []);
@@ -138,11 +141,10 @@ function Home() {
     return () => {
       active = false;
     };
-  };
+  }, [retryTick]);
 
-  useEffect(() => {
-    return loadData();
-  }, []);
+  const loadData = () => setRetryTick((t) => t + 1);
+  const countryCount = new Set(livePlaces.map((p) => p.countryCode).filter(Boolean)).size;
 
   return (
     <Layout>
@@ -201,10 +203,13 @@ function Home() {
                 <BadgeCheck className="size-4 text-brand" /> Verified profiles
               </span>
               <span className="flex items-center gap-2">
-                <Users className="size-4 text-brand" /> 1,800+ creators
+                <Users className="size-4 text-brand" />{" "}
+                {totalCreators > 0
+                  ? `${totalCreators} ${totalCreators === 1 ? "creator" : "creators"}`
+                  : "Live creator directory"}
               </span>
               <span className="flex items-center gap-2">
-                <Star className="size-4 text-brand" /> Trusted by local brands
+                <Star className="size-4 text-brand" /> Direct brand collaborations
               </span>
             </div>
           </div>
@@ -327,7 +332,9 @@ function Home() {
           <div className="flex min-h-72 items-end bg-gradient-to-br from-brand via-brand to-success p-8">
             <div>
               <p className="font-display text-5xl font-extrabold">
-                {new Set(livePlaces.map((p) => p.countryCode)).size || 5}+ countries
+                {countryCount > 0
+                  ? `${countryCount} ${countryCount === 1 ? "country" : "countries"}`
+                  : "Global reach"}
               </p>
               <p className="mt-2 max-w-xs text-sm text-white/80">
                 Any city, any language, any platform. One place to find the right match.
@@ -367,7 +374,6 @@ function Home() {
             ))}
           </div>
         )}
-
       </section>
 
       <section className="page-shell py-20">

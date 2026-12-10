@@ -25,22 +25,12 @@ import {
   getMarketplaceToken,
   setMarketplaceTokens,
 } from "@/lib/api-client";
+import { getBusinessHubUrl, getCreatorHubUrl } from "@/lib/env";
 import type { PublicSocialPost } from "@/services/social-feed-api";
 import type { Creator } from "@/types/marketplace";
 
-const normalizePortalUrl = (url: string | undefined, fallback: string): string => {
-  const target = (url && url.trim()) || fallback;
-  return target.replace(/\/+$/, "");
-};
-
-const CREATOR_HUB = normalizePortalUrl(
-  import.meta.env["VITE_CREATOR_HUB_URL"] as string | undefined,
-  "http://localhost:8080",
-);
-const BUSINESS_HUB = normalizePortalUrl(
-  import.meta.env["VITE_BUSINESS_HUB_URL"] as string | undefined,
-  "http://localhost:8083",
-);
+const CREATOR_HUB = getCreatorHubUrl();
+const BUSINESS_HUB = getBusinessHubUrl();
 
 export type PortalAccountKind = "creator" | "business";
 
@@ -118,9 +108,9 @@ export function MarketplaceAuthProvider({ children }: { children: ReactNode }) {
   const [suggestedSwitchPortal, setSuggestedSwitchPortal] = useState<PortalAccountKind | null>(
     null,
   );
-  const pendingCallbackRef = useRef<
-    ((u: MarketplaceAuthUser) => void | Promise<void>) | undefined
-  >(undefined);
+  const pendingCallbackRef = useRef<((u: MarketplaceAuthUser) => void | Promise<void>) | undefined>(
+    undefined,
+  );
 
   const loadSavedItems = useCallback(async () => {
     if (!getMarketplaceToken()) {
@@ -316,9 +306,7 @@ export function MarketplaceAuthProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleSavePost = useCallback(
-    async (
-      post: PublicSocialPost,
-    ): Promise<{ is_saved: boolean; saves_count: number } | null> => {
+    async (post: PublicSocialPost): Promise<{ is_saved: boolean; saves_count: number } | null> => {
       if (!user) {
         openLoginModal({
           initialPortal: "business",
@@ -381,7 +369,12 @@ export function MarketplaceAuthProvider({ children }: { children: ReactNode }) {
               });
               window.location.href = res.redirect_url;
             } catch {
-              window.location.href = `${targetPortal === "business" ? BUSINESS_HUB : CREATOR_HUB}${nextPath}`;
+              const fallbackBase = targetPortal === "business" ? BUSINESS_HUB : CREATOR_HUB;
+              if (fallbackBase) {
+                window.location.href = `${fallbackBase}${nextPath}`;
+              } else {
+                toast.error("Portal URL is not configured.");
+              }
             }
           },
         });
@@ -531,7 +524,9 @@ export function MarketplaceAuthProvider({ children }: { children: ReactNode }) {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={portalChoice === "business" ? "brand@company.com" : "you@example.com"}
+                  placeholder={
+                    portalChoice === "business" ? "brand@company.com" : "you@example.com"
+                  }
                   className="field pl-9"
                   autoFocus
                 />

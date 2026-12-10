@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -25,7 +24,11 @@ import {
   BUSINESS_HUB_URL,
 } from "@/components/marketplace";
 import type { Creator } from "@/types/marketplace";
-import { getMarketplaceCreators } from "@/services/marketplace-api";
+import {
+  getMarketplaceCategories,
+  getMarketplaceLocations,
+  getMarketplacePaginatedCreators,
+} from "@/services/marketplace-api";
 import { useMarketplaceAuth } from "@/lib/auth";
 const steps = [
   { icon: Search, title: "Find creators", copy: "Search a curated creator community." },
@@ -58,16 +61,29 @@ export const Route = createFileRoute("/for-businesses")({
 function Business() {
   const { user, openTargetPortalWithSSO } = useMarketplaceAuth();
   const [liveCreators, setLiveCreators] = useState<Creator[]>([]);
+  const [creatorTotal, setCreatorTotal] = useState<number>(0);
+  const [categoryTotal, setCategoryTotal] = useState<number>(0);
+  const [countryTotal, setCountryTotal] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
-  const loadCreators = () => {
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
-    getMarketplaceCreators({ page_size: 3 })
-      .then((res) => {
-        if (active && res) setLiveCreators(res.slice(0, 3));
+
+    Promise.all([
+      getMarketplacePaginatedCreators({ page_size: 3 }),
+      getMarketplaceCategories().catch(() => []),
+      getMarketplaceLocations().catch(() => []),
+    ])
+      .then(([creatorsRes, categoriesRes, locationsRes]) => {
+        if (!active) return;
+        setLiveCreators(creatorsRes?.results?.slice(0, 3) || []);
+        setCreatorTotal(creatorsRes?.count || 0);
+        setCategoryTotal(categoriesRes.length);
+        setCountryTotal(new Set(locationsRes.map((l) => l.countryCode).filter(Boolean)).size);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -81,11 +97,10 @@ function Business() {
     return () => {
       active = false;
     };
-  };
+  }, [retryTick]);
 
-  useEffect(() => {
-    return loadCreators();
-  }, []);
+  const leadCreator = liveCreators[0];
+  const leadCity = leadCreator?.city || leadCreator?.location?.city || "";
 
   return (
     <Layout>
@@ -121,13 +136,22 @@ function Business() {
           </div>
           <div className="mt-8 flex gap-8 text-sm">
             <span>
-              <strong className="block font-display text-2xl">1,800+</strong>Creators
+              <strong className="block font-display text-2xl">
+                {creatorTotal > 0 ? creatorTotal : "Verified"}
+              </strong>
+              Creators
             </span>
             <span>
-              <strong className="block font-display text-2xl">Global</strong>any city
+              <strong className="block font-display text-2xl">
+                {countryTotal > 0 ? countryTotal : "Global"}
+              </strong>
+              {countryTotal > 0 ? (countryTotal === 1 ? "country" : "countries") : "any city"}
             </span>
             <span>
-              <strong className="block font-display text-2xl">40+</strong>niches
+              <strong className="block font-display text-2xl">
+                {categoryTotal > 0 ? categoryTotal : "Curated"}
+              </strong>
+              niches
             </span>
           </div>
         </div>
@@ -141,9 +165,20 @@ function Business() {
           />
           <div className="absolute bottom-4 left-4 right-4 rounded-lg bg-background/95 p-4 shadow-elevated backdrop-blur">
             <p className="text-xs font-bold uppercase text-brand">Smart creator match</p>
-            <div className="mt-2 flex items-center justify-between">
-              <span className="font-bold">Fashion creators · Dubai · 50 km</span>
-              <span className="text-sm text-muted-foreground">48 matches</span>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <span className="truncate font-bold">
+                {leadCreator
+                  ? [
+                      leadCreator.category ? `${leadCreator.category} creators` : "Creators",
+                      leadCity,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "Filter by niche, city & reach"}
+              </span>
+              <span className="shrink-0 text-sm text-muted-foreground">
+                {creatorTotal > 0 ? `${creatorTotal} active` : "Live directory"}
+              </span>
             </div>
           </div>
         </div>
@@ -182,7 +217,7 @@ function Business() {
         {loading ? (
           <LoadingSkeleton />
         ) : error ? (
-          <ErrorState message={error} onRetry={loadCreators} />
+          <ErrorState message={error} onRetry={() => setRetryTick((t) => t + 1)} />
         ) : liveCreators.length === 0 ? (
           <EmptyState />
         ) : (

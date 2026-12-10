@@ -44,8 +44,7 @@ const RESERVED_SUBDOMAINS = new Set([
 const SUBDOMAIN_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export type HostResolution =
-  | { mode: "marketplace" }
-  | { mode: "subdomain"; slug: string; host: string };
+  { mode: "marketplace" } | { mode: "subdomain"; slug: string; host: string };
 
 export function getConfiguredPublicDomain(): string {
   const envDomain =

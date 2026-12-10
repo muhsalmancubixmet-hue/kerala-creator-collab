@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useTransition } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
 import { z } from "zod";
@@ -22,9 +22,12 @@ import {
   type DiscoverSearch,
   type Filters,
 } from "@/components/marketplace";
-import { placeById, placeLabel } from "@/data/marketplace";
-import type { Creator } from "@/types/marketplace";
-import { getMarketplacePaginatedCreators } from "@/services/marketplace-api";
+import { placeLabel } from "@/data/marketplace";
+import type { Creator, Place } from "@/types/marketplace";
+import {
+  getMarketplaceLocations,
+  getMarketplacePaginatedCreators,
+} from "@/services/marketplace-api";
 
 const CreatorMap = lazy(() =>
   import("@/components/creator-map").then((m) => ({ default: m.CreatorMap })),
@@ -69,9 +72,33 @@ function Discover() {
   const [hasMore, setHasMore] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
   const [creatorPool, setCreatorPool] = useState<Creator[]>([]);
+  const [locations, setLocations] = useState<Place[]>([]);
+  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
-  const place = placeById(s.location);
+  useEffect(() => {
+    let active = true;
+    getMarketplaceLocations()
+      .then((res) => {
+        if (active && res) setLocations(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const place =
+    (selectedPlace &&
+    (selectedPlace.id === s.location ||
+      selectedPlace.city.toLowerCase() === s.location.toLowerCase())
+      ? selectedPlace
+      : undefined) ||
+    locations.find((p) => p.id === s.location || p.city.toLowerCase() === s.location.toLowerCase());
+  const placeLat = place?.lat ?? undefined;
+  const placeLng = place?.lng ?? undefined;
+  const activeRadius = s.radius && placeLat != null && placeLng != null ? s.radius : undefined;
 
   // Fetch initial results upon any filter / search parameter mutation
   useEffect(() => {
@@ -87,14 +114,16 @@ function Discover() {
       location: s.location || undefined,
       country: s.country || undefined,
       platform: filters.platforms[0] || s.platform || undefined,
+      language: filters.languages[0] || undefined,
       min_followers: filters.minFollowers ? filters.minFollowers * 1000 : undefined,
       min_engagement: filters.minEngagement || undefined,
+      max_price: filters.maxPriceUSD || undefined,
       verified: filters.verified || undefined,
       remote: filters.remote || undefined,
       available: filters.available || undefined,
-      lat: place?.lat,
-      lng: place?.lng,
-      radius: s.radius || undefined,
+      lat: placeLat,
+      lng: placeLng,
+      radius: activeRadius,
       sort: s.sort,
       page: 1,
       page_size: 12,
@@ -136,8 +165,10 @@ function Discover() {
     filters.remote,
     filters.platforms,
     filters.languages,
-    place?.lat,
-    place?.lng,
+    placeLat,
+    placeLng,
+    activeRadius,
+    retryCount,
   ]);
 
   // Load subsequent page when "Load more" is triggered
@@ -153,14 +184,16 @@ function Discover() {
         location: s.location || undefined,
         country: s.country || undefined,
         platform: filters.platforms[0] || s.platform || undefined,
+        language: filters.languages[0] || undefined,
         min_followers: filters.minFollowers ? filters.minFollowers * 1000 : undefined,
         min_engagement: filters.minEngagement || undefined,
+        max_price: filters.maxPriceUSD || undefined,
         verified: filters.verified || undefined,
         remote: filters.remote || undefined,
         available: filters.available || undefined,
-        lat: place?.lat,
-        lng: place?.lng,
-        radius: s.radius || undefined,
+        lat: placeLat,
+        lng: placeLng,
+        radius: activeRadius,
         sort: s.sort,
         page: nextPage,
         page_size: 12,
@@ -178,19 +211,31 @@ function Discover() {
 
   const clear = () => {
     setFilters(emptyFilters);
+    setSelectedPlace(null);
     setSearch({ q: "", category: "", location: "", country: "", platform: "", radius: 0 });
   };
 
   const panel = (
-    <FilterPanel search={s} setSearch={setSearch} filters={filters} setFilters={setFilters} />
+    <FilterPanel
+      search={s}
+      setSearch={setSearch}
+      filters={filters}
+      setFilters={setFilters}
+      locations={locations}
+      selectedPlace={selectedPlace}
+      onSelectPlace={setSelectedPlace}
+    />
   );
+
+  const mapCenter =
+    place && place.lat != null && place.lng != null ? { lat: place.lat, lng: place.lng } : null;
 
   const map = mounted ? (
     <Suspense fallback={<div className="h-[480px] animate-pulse rounded-lg bg-muted" />}>
       <CreatorMap
         items={creatorPool}
-        center={place ?? null}
-        radiusKm={s.radius || undefined}
+        center={mapCenter}
+        radiusKm={activeRadius}
         className={
           s.view === "split"
             ? "h-[min(70vh,640px)] w-full overflow-hidden rounded-lg border border-border lg:sticky lg:top-24"
@@ -205,12 +250,7 @@ function Discover() {
   const resultsContent = loading ? (
     <LoadingSkeleton />
   ) : error ? (
-    <ErrorState
-      message={error}
-      onRetry={() => {
-        setPage(1);
-      }}
-    />
+    <ErrorState message={error} onRetry={() => setRetryCount((c) => c + 1)} />
   ) : creatorPool.length > 0 ? (
     <CreatorGrid items={creatorPool} compact={compact || s.view === "split"} />
   ) : (
@@ -254,8 +294,10 @@ function Discover() {
               </h2>
               <p className="truncate text-xs text-muted-foreground">
                 {place
-                  ? `${s.radius ? `Within ${s.radius} km of ` : "In "}${placeLabel(place)}`
-                  : s.country || "Worldwide"}{" "}
+                  ? `${activeRadius ? `Within ${activeRadius} km of ` : "In "}${placeLabel(place)}`
+                  : locations.find((p) => p.countryCode === s.country)?.country ||
+                    s.country ||
+                    "Worldwide"}{" "}
                 · live directory
               </p>
             </div>

@@ -99,7 +99,9 @@ export function toggleSessionPostSave(post: PublicSocialPost): boolean {
     nowSaved = true;
   }
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(SAVED_POSTS_EVENT, { detail: { postId: post.id, nowSaved } }));
+    window.dispatchEvent(
+      new CustomEvent(SAVED_POSTS_EVENT, { detail: { postId: post.id, nowSaved } }),
+    );
   }
   return nowSaved;
 }
@@ -192,14 +194,11 @@ export async function trackPublicPostMetric(
       views_count: number;
       shares_count: number;
       saves_count: number;
-    }>(
-      `/public/posts/${postId}/track/`,
-      {
-        method: "POST",
-        body: JSON.stringify({ action }),
-        timeoutMs: 4000,
-      },
-    );
+    }>(`/public/posts/${postId}/track/`, {
+      method: "POST",
+      body: JSON.stringify({ action }),
+      timeoutMs: 4000,
+    });
   } catch {
     return null;
   }

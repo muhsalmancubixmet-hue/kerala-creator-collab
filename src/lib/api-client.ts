@@ -1,20 +1,11 @@
+import { getApiBaseUrl } from "@/lib/env";
+
 /**
  * Master API client for Influencers.com Marketplace.
  * Automatically attaches Bearer JWT when authenticated on Port 8082 and transparently
  * refreshes expired access tokens using the stored refresh token.
  */
-const resolveApiBase = (): string => {
-  let base =
-    (typeof import.meta !== "undefined" && (import.meta.env?.["VITE_API_BASE_URL"] as string)) ||
-    "http://127.0.0.1:8000/api/v1";
-  base = base.trim().replace(/\/+$/, "");
-  if (!base.endsWith("/api/v1")) {
-    base = `${base}/api/v1`;
-  }
-  return base;
-};
-
-export const API_BASE_URL = resolveApiBase();
+export const API_BASE_URL = getApiBaseUrl();
 export const MARKETPLACE_ACCESS_KEY = "marketplace_access_token";
 export const MARKETPLACE_REFRESH_KEY = "marketplace_refresh_token";
 export const AUTH_CHANGED_EVENT = "ic-marketplace-auth-changed";

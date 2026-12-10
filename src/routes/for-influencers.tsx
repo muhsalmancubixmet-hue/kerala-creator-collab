@@ -16,7 +16,6 @@ import {
   EmptyState,
   ErrorState,
   Layout,
-  LoadingSkeleton,
   SectionHeading,
   pageMeta,
   CREATOR_HUB_URL,
@@ -69,16 +68,16 @@ function Influencers() {
   const [featured, setFeatured] = useState<Creator | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
-  const loadCreator = () => {
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
     getMarketplaceCreators({ page_size: 1 })
       .then((res) => {
-        if (active && res && res.length > 0 && res[0]) {
-          setFeatured(res[0]);
-        }
+        if (!active) return;
+        setFeatured(res && res.length > 0 && res[0] ? res[0] : null);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -92,14 +91,11 @@ function Influencers() {
     return () => {
       active = false;
     };
-  };
-
-  useEffect(() => {
-    return loadCreator();
-  }, []);
+  }, [retryTick]);
 
   const c = featured;
-  if (!c) return null;
+  const featuredCity = c?.city || c?.location?.city || "";
+
   return (
     <Layout>
       <section className="overflow-hidden bg-brand-soft">
@@ -144,7 +140,7 @@ function Influencers() {
                 </div>
               </div>
             ) : error ? (
-              <ErrorState message={error} onRetry={loadCreator} />
+              <ErrorState message={error} onRetry={() => setRetryTick((t) => t + 1)} />
             ) : c ? (
               <div className="overflow-hidden rounded-xl border border-border bg-background shadow-elevated">
                 <div className="grid grid-cols-[100px_1fr] gap-4 p-5">
@@ -157,7 +153,7 @@ function Influencers() {
                       )}
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {c.category} creator · {c.city || c.location?.city || "Kerala"}
+                      {c.category} creator{featuredCity ? ` · ${featuredCity}` : ""}
                     </p>
                     <div className="mt-4 flex gap-5 text-xs">
                       <span>

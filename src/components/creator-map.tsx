@@ -57,7 +57,13 @@ export function CreatorMap({ items, center, radiusKm, className }: Props) {
     ).markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 50 });
 
     const validItems = items.filter(
-      (c) => c.location && typeof c.location.lat === "number" && typeof c.location.lng === "number",
+      (c): c is Creator & { location: Creator["location"] & { lat: number; lng: number } } =>
+        Boolean(c.location) &&
+        typeof c.location.lat === "number" &&
+        typeof c.location.lng === "number" &&
+        Number.isFinite(c.location.lat) &&
+        Number.isFinite(c.location.lng) &&
+        !(c.location.lat === 0 && c.location.lng === 0),
     );
 
     validItems.forEach((c) => {
@@ -83,7 +89,10 @@ export function CreatorMap({ items, center, radiusKm, className }: Props) {
       popupContent.appendChild(strongName);
 
       const smallDetails = document.createElement("small");
-      smallDetails.textContent = `${c.category || "Creator"} · ${c.city || c.location?.city || "Kerala"}, ${c.location?.countryCode || "IN"}`;
+      const placeText = [c.city || c.location?.city, c.location?.countryCode || c.country]
+        .filter(Boolean)
+        .join(", ");
+      smallDetails.textContent = [c.category || "Creator", placeText].filter(Boolean).join(" · ");
       popupContent.appendChild(smallDetails);
 
       const smallStats = document.createElement("small");

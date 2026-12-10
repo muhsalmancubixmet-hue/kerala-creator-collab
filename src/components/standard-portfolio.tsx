@@ -56,11 +56,10 @@ function toCreatorDialogModel(data: PublicPortfolioData): Creator {
     verified: c.verified,
     available: c.available,
     currency: c.currency || "INR",
-    startingPrice:
-      c.services.reduce<number | null>(
-        (min, s) => (s.price != null && (min == null || s.price < min) ? s.price : min),
-        null,
-      ),
+    startingPrice: c.services.reduce<number | null>(
+      (min, s) => (s.price != null && (min == null || s.price < min) ? s.price : min),
+      null,
+    ),
     photo_url: c.avatar,
     joined: "",
     sprite: "",
@@ -256,7 +255,9 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
             <p className="eyebrow">About</p>
             <h2 className="mt-1 font-display text-2xl font-extrabold">Creator Introduction</h2>
             <p className="mt-4 whitespace-pre-line text-sm leading-7 text-muted-foreground">
-              {creator.about || creator.bio || `${creator.name} is a verified creator on Influencers.com.`}
+              {creator.about ||
+                creator.bio ||
+                `${creator.name} is a verified creator on Influencers.com.`}
             </p>
           </div>
 
@@ -385,7 +386,9 @@ export function StandardCreatorPortfolio({ data }: { data: PublicPortfolioData }
                     <BriefcaseBusiness className="size-5 shrink-0 text-brand" />
                   </div>
                   {srv.description && (
-                    <p className="mt-2 text-sm leading-6 text-muted-foreground">{srv.description}</p>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                      {srv.description}
+                    </p>
                   )}
                 </div>
                 <div className="mt-6 flex items-center justify-between border-t border-border pt-4">

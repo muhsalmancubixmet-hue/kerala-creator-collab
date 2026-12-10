@@ -149,7 +149,11 @@ export function ExploreGridTile({
           )}
         </div>
         <div className="grid size-7 place-items-center rounded-full bg-black/55 text-white backdrop-blur-xs">
-          {isVideo ? <Play className="size-3.5 fill-current" /> : isCarousel ? <Layers className="size-3.5" /> : null}
+          {isVideo ? (
+            <Play className="size-3.5 fill-current" />
+          ) : isCarousel ? (
+            <Layers className="size-3.5" />
+          ) : null}
         </div>
       </div>
 
@@ -163,7 +167,9 @@ export function ExploreGridTile({
           {post.accepted_collaborators?.length > 0 && (
             <span className="text-brand-soft">
               {" "}
-              × {post.accepted_collaborators[0]?.display_name || `@${post.accepted_collaborators[0]?.handle}`}
+              ×{" "}
+              {post.accepted_collaborators[0]?.display_name ||
+                `@${post.accepted_collaborators[0]?.handle}`}
             </span>
           )}
         </p>
@@ -327,9 +333,7 @@ export function FeedPostCard({
               ref={videoRef}
               key={activeSlide.id}
               src={
-                activeSlide.thumbnail_url
-                  ? activeSlide.media_url
-                  : `${activeSlide.media_url}#t=0.5`
+                activeSlide.thumbnail_url ? activeSlide.media_url : `${activeSlide.media_url}#t=0.5`
               }
               poster={activeSlide.thumbnail_url || undefined}
               controls
@@ -348,7 +352,9 @@ export function FeedPostCard({
             />
           )
         ) : (
-          <div className="grid h-full place-items-center text-xs text-white/60">Media unavailable</div>
+          <div className="grid h-full place-items-center text-xs text-white/60">
+            Media unavailable
+          </div>
         )}
 
         <div className="pointer-events-none absolute left-2.5 top-2.5 flex gap-1.5">

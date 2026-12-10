@@ -56,7 +56,7 @@ export const Route = createFileRoute("/creator/$slug")({
   head: ({ loaderData }) =>
     pageMeta(
       loaderData
-        ? `${loaderData.name} — ${loaderData.category} Creator in ${loaderData.city}`
+        ? `${loaderData.name} — ${loaderData.category} Creator${loaderData.city ? ` in ${loaderData.city}` : ""}`
         : "Creator not found — Influencers.com",
       loaderData?.bio || "Explore creator profiles on Influencers.com.",
     ),
@@ -148,10 +148,52 @@ function Profile() {
     };
   }, [c.category, c.slug]);
 
-  const copy = () => {
-    navigator.clipboard?.writeText(window.location.href);
-    toast.success("Profile link copied");
+  const copy = async () => {
+    if (typeof window === "undefined") return;
+    try {
+      await navigator.clipboard?.writeText(window.location.href);
+      toast.success("Profile link copied");
+    } catch {
+      toast.error("Could not copy profile link");
+    }
   };
+
+  const shareProfile = async () => {
+    if (typeof window === "undefined") return;
+    const shareUrl = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${c.name} — Influencers.com`,
+          text: c.bio || `Check out ${c.name}'s creator profile on Influencers.com`,
+          url: shareUrl,
+        });
+        toast.success("Profile shared");
+        return;
+      }
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+    }
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("Profile link copied to clipboard");
+      } else {
+        toast.error("Unable to share profile link");
+      }
+    } catch {
+      toast.error("Could not copy profile link");
+    }
+  };
+
+  const locationSummary = c.location
+    ? placeLabel(c.location)
+    : [c.city, c.country].filter(Boolean).join(", ");
+  const basedIn = [c.city || c.location?.city, c.country || c.location?.country]
+    .filter(Boolean)
+    .join(", ");
 
   const handleOpenCollab = (serviceName?: string, price?: number | null) => {
     requireAuth("Sign in to hire or collaborate with creators.", () => {
@@ -193,14 +235,14 @@ function Profile() {
                   </div>
                   <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
                     <MapPin className="size-4" />
-                    {c.category} creator · {placeLabel(c.location)}
+                    {c.category} creator{locationSummary ? ` · ${locationSummary}` : ""}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <Button
                     variant="outline"
                     size="icon"
-                    onClick={copy}
+                    onClick={() => void copy()}
                     aria-label="Copy profile link"
                   >
                     <Copy />
@@ -208,7 +250,7 @@ function Profile() {
                   <Button
                     variant="outline"
                     size="icon"
-                    onClick={() => toast.success("Profile ready to share")}
+                    onClick={() => void shareProfile()}
                     aria-label="Share profile"
                   >
                     <Share2 />
@@ -262,18 +304,15 @@ function Profile() {
                   <span className="block text-xs text-muted-foreground">Engagement</span>
                 </div>
                 <div className="col-span-2 mt-3 sm:col-span-1 sm:mt-0">
-                  <strong className="font-display text-2xl">{c.topAudience || "Kerala"}</strong>
+                  <strong className="font-display text-2xl">
+                    {c.topAudience || c.country || c.location?.country || "Worldwide"}
+                  </strong>
                   <span className="block text-xs text-muted-foreground">Primary Audience</span>
                 </div>
               </div>
 
               <div className="mt-5 rounded-lg bg-secondary/70 p-4 text-sm">
-                <strong>
-                  Based in{" "}
-                  {[c.city || c.location?.city, c.country || c.location?.country]
-                    .filter(Boolean)
-                    .join(", ") || "Kerala, India"}
-                </strong>
+                <strong>{basedIn ? `Based in ${basedIn}` : "Worldwide"}</strong>
                 <p className="mt-1 text-muted-foreground">
                   Available for:{" "}
                   {c.serviceLocations && c.serviceLocations.length > 0

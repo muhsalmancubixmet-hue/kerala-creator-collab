@@ -165,7 +165,7 @@ function ExploreFeedPage() {
                   ? isAuthenticated
                     ? "Tap Save on any Reel or Collab Post to bookmark it here to your account."
                     : "Sign in to view and manage your saved reels and collaborations."
-                  : "Creators and Brands publishing from Creator Hub (8080) or Business Suite (8083) appear here instantly."}
+                  : "Creators and Brands publishing from Creator Hub or Business Suite appear here instantly."}
               </p>
               {filter === "SAVED" && !isAuthenticated && (
                 <Button

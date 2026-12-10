@@ -40,9 +40,18 @@ export function CollaborationDialog({
   const [subject, setSubject] = useState(
     defaultService ? `${defaultService} Collaboration Brief` : "Influencer Campaign Proposal",
   );
-  const [budget, setBudget] = useState(defaultPrice ? String(defaultPrice) : "25000");
+  const [budget, setBudget] = useState(defaultPrice != null ? String(defaultPrice) : "");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setSubject(
+      defaultService ? `${defaultService} Collaboration Brief` : "Influencer Campaign Proposal",
+    );
+    setBudget(defaultPrice != null ? String(defaultPrice) : "");
+    setMessage("");
+  }, [open, creator.handle, defaultService, defaultPrice]);
 
   useEffect(() => {
     if (!open || !user) return;
@@ -84,7 +93,9 @@ export function CollaborationDialog({
         const matchedService = creator.services?.find(
           (s) => s.name.toLowerCase() === defaultService.toLowerCase() || s.id === defaultService,
         );
-        payload.service_id = matchedService?.id || defaultService;
+        if (matchedService?.id) {
+          payload.service_id = matchedService.id;
+        }
       }
 
       const res = await submitCollaborationInquiry(payload);

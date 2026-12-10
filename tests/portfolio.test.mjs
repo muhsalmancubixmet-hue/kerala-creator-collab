@@ -32,11 +32,14 @@ describe("Standardized Portfolio Host & Subdomain Resolution", () => {
       host: "ananya-nair.localhost",
     });
 
-    assert.deepEqual(resolvePortfolioHost("https://rahul.influencers.com/work", "influencers.com"), {
-      mode: "subdomain",
-      slug: "rahul",
-      host: "rahul.influencers.com",
-    });
+    assert.deepEqual(
+      resolvePortfolioHost("https://rahul.influencers.com/work", "influencers.com"),
+      {
+        mode: "subdomain",
+        slug: "rahul",
+        host: "rahul.influencers.com",
+      },
+    );
   });
 
   it("blocks reserved platform subdomains and nested subdomains from portfolio resolution", () => {

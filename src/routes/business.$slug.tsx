@@ -58,7 +58,9 @@ function BusinessShowcasePage() {
                 {business.verified && <BadgeCheck className="size-5 text-brand" />}
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                {business.handle && <span className="font-semibold text-foreground">@{business.handle}</span>}
+                {business.handle && (
+                  <span className="font-semibold text-foreground">@{business.handle}</span>
+                )}
                 <span className="inline-flex items-center gap-1">
                   <Building2 className="size-3.5" /> {business.business_type}
                 </span>

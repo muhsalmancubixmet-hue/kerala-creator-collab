@@ -9,6 +9,15 @@ export const Route = createFileRoute("/sso-callback")({
   component: MarketplaceSSOCallbackPage,
 });
 
+function sanitizeNextPath(raw: string | undefined | null, fallback = "/"): string {
+  if (!raw) return fallback;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\")) {
+    return trimmed;
+  }
+  return fallback;
+}
+
 function MarketplaceSSOCallbackPage() {
   const navigate = useNavigate();
   const [error, setError] = useState("");
@@ -17,8 +26,7 @@ function MarketplaceSSOCallbackPage() {
     const params =
       typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
     const code = params?.get("code") || "";
-    const nextRaw = params?.get("next") || "/";
-    const safeNext = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/";
+    const safeNext = sanitizeNextPath(params?.get("next"), "/");
 
     if (!code) {
       setError("Missing SSO login ticket code.");
@@ -26,19 +34,22 @@ function MarketplaceSSOCallbackPage() {
     }
 
     let active = true;
-    void apiRequest<{ access: string; refresh: string; next_path?: string; user?: { display_name?: string } }>(
-      "/auth/sso/exchange/",
-      {
-        method: "POST",
-        skipAuthRefresh: true,
-        body: JSON.stringify({ code, target_portal: "marketplace" }),
-      },
-    )
+    void apiRequest<{
+      access: string;
+      refresh: string;
+      next_path?: string;
+      user?: { display_name?: string };
+    }>("/auth/sso/exchange/", {
+      method: "POST",
+      skipAuthRefresh: true,
+      body: JSON.stringify({ code, target_portal: "marketplace" }),
+    })
       .then((res) => {
         if (!active) return;
         setMarketplaceTokens(res.access, res.refresh);
         toast.success(`Signed in${res.user?.display_name ? ` as ${res.user.display_name}` : ""}`);
-        void navigate({ to: (res.next_path || safeNext) as any, replace: true });
+        const destination = sanitizeNextPath(res.next_path, safeNext);
+        void navigate({ to: destination as never, replace: true });
       })
       .catch((err: unknown) => {
         if (!active) return;

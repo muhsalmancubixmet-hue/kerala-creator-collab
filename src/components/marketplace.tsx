@@ -31,22 +31,24 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useThemeMode } from "@/lib/theme";
 import { useMarketplaceAuth } from "@/lib/auth";
+import { getBusinessHubUrl, getCreatorHubUrl, getSiteUrl } from "@/lib/env";
 import {
   campaignBudget,
   campaignLocation,
-  categories,
-  countries,
-  creators,
   languages,
   placeLabel,
-  places,
   platforms,
-  formatMoney,
-  formatRange,
 } from "@/data/marketplace";
 import type { Campaign, Creator, Place, Category } from "@/types/marketplace";
 import {
@@ -56,23 +58,9 @@ import {
 } from "@/services/marketplace-api";
 import { CampaignDetailDialog } from "@/components/campaign-dialog";
 
-const normalizePortalUrl = (url: string | undefined, fallback: string): string => {
-  const target = (url && url.trim()) || fallback;
-  return target.replace(/\/+$/, "");
-};
-
-export const CREATOR_HUB_URL = normalizePortalUrl(
-  import.meta.env["VITE_CREATOR_HUB_URL"] as string | undefined,
-  "http://localhost:8080"
-);
-export const BUSINESS_HUB_URL = normalizePortalUrl(
-  import.meta.env["VITE_BUSINESS_HUB_URL"] as string | undefined,
-  "http://localhost:8083"
-);
-export const SITE_URL = normalizePortalUrl(
-  import.meta.env["VITE_SITE_URL"] as string | undefined,
-  "http://localhost:8082"
-);
+export const CREATOR_HUB_URL = getCreatorHubUrl();
+export const BUSINESS_HUB_URL = getBusinessHubUrl();
+export const SITE_URL = getSiteUrl();
 
 export const SAVED_STORAGE_KEY = "ic-saved-creators";
 export const SAVED_EVENT = "ic-saved-creators-changed";
@@ -226,7 +214,9 @@ export function SavedCreatorsDrawer() {
                         {c.name}
                       </Link>
                       <p className="truncate text-xs text-muted-foreground">
-                        {c.category} · {c.city || "Kerala"} · {c.followersLabel}
+                        {[c.category, c.city || c.location?.city, c.followersLabel]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
                     </div>
                   </div>
@@ -270,8 +260,7 @@ export function Navbar() {
   const { isDark, toggleTheme } = useThemeMode();
   const { user, isAuthenticated, openLoginModal, logout, openTargetPortalWithSSO } =
     useMarketplaceAuth();
-  const portalTarget: "creator" | "business" =
-    user?.role === "BUSINESS" ? "business" : "creator";
+  const portalTarget: "creator" | "business" = user?.role === "BUSINESS" ? "business" : "creator";
   const portalLabel = user?.role === "BUSINESS" ? "Business Suite" : "Creator Hub";
 
   return (
@@ -371,7 +360,12 @@ export function Navbar() {
           <SavedCreatorsDrawer />
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-8 sm:size-9" aria-label="Open menu">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 sm:size-9"
+                aria-label="Open menu"
+              >
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
@@ -458,7 +452,37 @@ export function Navbar() {
   );
 }
 
+const SOCIAL_LINKS = [
+  { label: "Instagram", href: "https://www.instagram.com/influencerscom", Icon: Instagram },
+  { label: "YouTube", href: "https://www.youtube.com/@influencerscom", Icon: Youtube },
+  { label: "Facebook", href: "https://www.facebook.com/influencerscom", Icon: Facebook },
+  { label: "LinkedIn", href: "https://www.linkedin.com/company/influencerscom", Icon: Linkedin },
+] as const;
+
+const POLICY_DOCS = {
+  privacy: {
+    title: "Privacy Policy",
+    summary: "How Influencers.com handles creator, brand, and visitor data.",
+    body: "We collect only the profile details, analytics signals, and inquiry messages needed to connect creators and businesses. Saved shortlists and collaboration proposals are stored securely on your account, and we never sell personal contact information to third parties.",
+  },
+  terms: {
+    title: "Terms of Service",
+    summary: "Terms governing use of the Influencers.com public marketplace.",
+    body: "Creators and businesses are responsible for accurate profile metrics, campaign briefs, and deliverable agreements. All collaborations initiated through the marketplace must follow applicable advertising disclosure laws and fair-dealing standards.",
+  },
+  guidelines: {
+    title: "Community Guidelines",
+    summary: "Standards for authentic creator and brand collaborations.",
+    body: "Publish genuine portfolio work, represent audience metrics honestly, and keep collaboration communications respectful and professional. Misleading engagement claims, spam inquiries, or off-platform circumvention violate community standards.",
+  },
+} as const;
+
+type PolicyDocKey = keyof typeof POLICY_DOCS;
+
 export function Footer() {
+  const [policyOpen, setPolicyOpen] = useState<PolicyDocKey | null>(null);
+  const activePolicy = policyOpen ? POLICY_DOCS[policyOpen] : null;
+
   return (
     <footer className="mt-20 border-t border-border bg-ink text-white">
       <div className="page-shell grid gap-10 py-14 md:grid-cols-[1.5fr_1fr_1fr]">
@@ -469,9 +493,17 @@ export function Footer() {
             the world.
           </p>
           <div className="mt-5 flex gap-2">
-            {[Instagram, Youtube, Facebook, Linkedin].map((I, i) => (
-              <Button key={i} variant="footer" size="icon" aria-label="Social channel">
-                <I />
+            {SOCIAL_LINKS.map(({ label, href, Icon }) => (
+              <Button
+                key={label}
+                variant="footer"
+                size="icon"
+                asChild
+                aria-label={`Influencers.com on ${label}`}
+              >
+                <a href={href} target="_blank" rel="noopener noreferrer">
+                  <Icon />
+                </a>
               </Button>
             ))}
           </div>
@@ -507,9 +539,49 @@ export function Footer() {
       <div className="border-t border-white/10">
         <div className="page-shell flex flex-col gap-2 py-5 text-xs text-white/45 sm:flex-row sm:justify-between">
           <span>© 2026 Influencers.com</span>
-          <span>Privacy · Terms · Community guidelines</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPolicyOpen("privacy")}
+              className="transition hover:text-white hover:underline underline-offset-4"
+            >
+              Privacy
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setPolicyOpen("terms")}
+              className="transition hover:text-white hover:underline underline-offset-4"
+            >
+              Terms
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setPolicyOpen("guidelines")}
+              className="transition hover:text-white hover:underline underline-offset-4"
+            >
+              Community guidelines
+            </button>
+          </div>
         </div>
       </div>
+
+      <Dialog open={Boolean(activePolicy)} onOpenChange={(open) => !open && setPolicyOpen(null)}>
+        <DialogContent className="max-w-lg">
+          {activePolicy && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="font-display text-xl font-bold">
+                  {activePolicy.title}
+                </DialogTitle>
+                <DialogDescription>{activePolicy.summary}</DialogDescription>
+              </DialogHeader>
+              <p className="text-sm leading-6 text-muted-foreground">{activePolicy.body}</p>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </footer>
   );
 }
@@ -534,11 +606,13 @@ export function CreatorPortrait({
   priority?: boolean;
 }) {
   const photo = creator.photo_url || creator.sprite;
+  const cityText = creator.city || creator.location?.city || "";
+  const ariaLabel = `${creator.name}, ${creator.category} creator${cityText ? ` in ${cityText}` : ""}`;
   if (photo) {
     return (
       <div
         role="img"
-        aria-label={`${creator.name}, ${creator.category} creator in ${creator.city || "Kerala"}`}
+        aria-label={ariaLabel}
         data-priority={priority || undefined}
         className={cn("overflow-hidden bg-muted bg-cover bg-center", className)}
         style={{ backgroundImage: `url(${photo})` }}
@@ -549,7 +623,7 @@ export function CreatorPortrait({
     return (
       <div
         role="img"
-        aria-label={`${creator.name}, ${creator.category} creator in ${creator.city || "Kerala"}`}
+        aria-label={ariaLabel}
         data-priority={priority || undefined}
         className={cn("overflow-hidden bg-muted bg-no-repeat", className)}
         style={{
@@ -572,7 +646,7 @@ export function CreatorPortrait({
   return (
     <div
       role="img"
-      aria-label={`${creator.name}, ${creator.category} creator in ${creator.city || "Kerala"}`}
+      aria-label={ariaLabel}
       data-priority={priority || undefined}
       className={cn(
         "overflow-hidden bg-brand-soft/90 flex items-center justify-center font-display font-bold text-brand select-none",
@@ -607,6 +681,12 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
   const { isAuthenticated, savedCreatorSlugs, toggleSaveCreator } = useMarketplaceAuth();
   const cleanSlug = (creator.handle || creator.slug || "").replace(/^@/, "").toLowerCase();
   const saved = isAuthenticated && savedCreatorSlugs.has(cleanSlug);
+  const cardLocation = [
+    creator.city || creator.location?.city,
+    creator.location?.countryCode || creator.country,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const handleToggleSave = () => {
     void toggleSaveCreator(creator);
@@ -628,9 +708,8 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
             )}
           </Link>
           <p className="mt-1 truncate text-sm text-muted-foreground">
-            {creator.category} · {creator.city || creator.location?.city || "Kerala"},{" "}
-            {creator.location?.countryCode || creator.country || "IN"} · {creator.followersLabel}{" "}
-            followers · {creator.engagement}% engagement
+            {[creator.category, cardLocation].filter(Boolean).join(" · ")} ·{" "}
+            {creator.followersLabel} followers · {creator.engagement}% engagement
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -671,8 +750,7 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
               )}
             </div>
             <p className="text-xs text-primary-foreground/80">
-              {creator.category} · {creator.city || creator.location?.city || "Kerala"},{" "}
-              {creator.location?.countryCode || creator.country || "IN"}
+              {[creator.category, cardLocation].filter(Boolean).join(" · ")}
             </p>
           </div>
           <div className="flex">
@@ -706,7 +784,7 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
   );
 }
 export function CreatorGrid({
-  items = creators,
+  items = [],
   compact = false,
 }: {
   items?: Creator[];
@@ -728,38 +806,66 @@ export function SearchBar({ large = false }: { large?: boolean }) {
   const [location, setLocation] = useState("");
   const [focused, setFocused] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
+  const [featuredCreators, setFeaturedCreators] = useState<Creator[]>([]);
   const [liveSuggestions, setLiveSuggestions] = useState<Creator[]>([]);
-  const [categoryList, setCategoryList] = useState<{ name: string; slug: string }[]>(categories);
+  const [searchingCreators, setSearchingCreators] = useState(false);
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+  const [locationList, setLocationList] = useState<Place[]>([]);
   const navigate = useNavigate();
   const q = query.toLowerCase().trim();
 
   useEffect(() => {
-    getMarketplaceCategories().then((cats) => {
-      if (cats && cats.length > 0) setCategoryList(cats);
-    });
+    let active = true;
+    getMarketplaceCategories()
+      .then((cats) => {
+        if (active && cats) setCategoryList(cats);
+      })
+      .catch(() => {});
+    getMarketplaceLocations()
+      .then((locs) => {
+        if (active && locs) setLocationList(locs);
+      })
+      .catch(() => {});
+    getMarketplaceCreators({ page_size: 3 })
+      .then((res) => {
+        if (active && res) setFeaturedCreators(res.slice(0, 3));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
     if (!q) {
       setLiveSuggestions([]);
+      setSearchingCreators(false);
       return;
     }
+    let active = true;
+    setSearchingCreators(true);
     const timer = setTimeout(() => {
-      getMarketplaceCreators({ q }).then((res) => {
-        if (res) setLiveSuggestions(res.slice(0, 5));
-      });
+      getMarketplaceCreators({ q })
+        .then((res) => {
+          if (active && res) setLiveSuggestions(res.slice(0, 5));
+        })
+        .catch(() => {
+          if (active) setLiveSuggestions([]);
+        })
+        .finally(() => {
+          if (active) setSearchingCreators(false);
+        });
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [q]);
 
   const suggestions = useMemo(() => {
-    if (q && liveSuggestions.length > 0) return liveSuggestions;
-    if (q)
-      return creators
-        .filter((c) => (c.name + c.category + c.city + c.country).toLowerCase().includes(q))
-        .slice(0, 4);
-    return creators.slice(0, 3);
-  }, [q, liveSuggestions]);
+    if (q) return liveSuggestions;
+    return featuredCreators;
+  }, [q, liveSuggestions, featuredCreators]);
   const catMatches = useMemo(
     () =>
       q
@@ -770,9 +876,9 @@ export function SearchBar({ large = false }: { large?: boolean }) {
   const placeMatches = useMemo(
     () =>
       q
-        ? places.filter((p) => placeLabel(p).toLowerCase().includes(q)).slice(0, 4)
-        : places.filter((p) => ["dubai", "london", "new-york", "kochi"].includes(p.id)),
-    [q],
+        ? locationList.filter((p) => placeLabel(p).toLowerCase().includes(q)).slice(0, 4)
+        : locationList.slice(0, 4),
+    [q, locationList],
   );
   const go = (search: Partial<DiscoverSearch>) =>
     navigate({ to: "/discover", search: { ...emptyDiscover, ...search } });
@@ -832,9 +938,9 @@ export function SearchBar({ large = false }: { large?: boolean }) {
             <small>Location</small>
             <select value={location} onChange={(e) => setLocation(e.target.value)}>
               <option value="">Anywhere</option>
-              {places.map((p) => (
+              {locationList.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.city}, {p.countryCode}
+                  {[p.city, p.countryCode].filter(Boolean).join(", ")}
                 </option>
               ))}
             </select>
@@ -851,25 +957,37 @@ export function SearchBar({ large = false }: { large?: boolean }) {
             <p className="px-3 py-2 text-xs font-bold uppercase text-muted-foreground">
               {query ? "Creators" : "Popular creators"}
             </p>
-            {(query ? suggestions : creators.slice(0, 3)).map((c) => (
-              <Link
-                key={c.slug}
-                to="/creator/$slug"
-                params={{ slug: c.slug }}
-                className="flex items-center gap-3 rounded-md p-2 hover:bg-secondary"
-              >
-                <CreatorPortrait creator={c} className="size-10 shrink-0 rounded-full" />
-                <span className="min-w-0">
-                  <strong className="block truncate text-sm">{c.name}</strong>
-                  <small className="text-muted-foreground">
-                    {c.category} · {c.city || c.location?.city || "Kerala"},{" "}
-                    {c.location?.countryCode || c.country || "IN"}
-                  </small>
-                </span>
-              </Link>
-            ))}
-            {query && !suggestions.length && (
+            {suggestions.map((c) => {
+              const locText = [c.city || c.location?.city, c.location?.countryCode || c.country]
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <Link
+                  key={c.slug}
+                  to="/creator/$slug"
+                  params={{ slug: c.slug }}
+                  className="flex items-center gap-3 rounded-md p-2 hover:bg-secondary"
+                >
+                  <CreatorPortrait creator={c} className="size-10 shrink-0 rounded-full" />
+                  <span className="min-w-0">
+                    <strong className="block truncate text-sm">{c.name}</strong>
+                    <small className="text-muted-foreground">
+                      {[c.category, locText].filter(Boolean).join(" · ")}
+                    </small>
+                  </span>
+                </Link>
+              );
+            })}
+            {query && searchingCreators && (
+              <p className="px-3 py-2 text-sm text-muted-foreground">Searching creators...</p>
+            )}
+            {query && !searchingCreators && !suggestions.length && (
               <p className="px-3 py-2 text-sm text-muted-foreground">No creators match yet</p>
+            )}
+            {!query && !suggestions.length && (
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                Type a name, niche, or city to search
+              </p>
             )}
           </div>
           <div>
@@ -884,6 +1002,9 @@ export function SearchBar({ large = false }: { large?: boolean }) {
                 <span className="truncate">{placeLabel(p)}</span>
               </button>
             ))}
+            {!placeMatches.length && (
+              <p className="px-3 py-2 text-xs text-muted-foreground">No matching locations</p>
+            )}
             <p className="px-3 pb-1 pt-3 text-xs font-bold uppercase text-muted-foreground">
               Categories
             </p>
@@ -897,6 +1018,9 @@ export function SearchBar({ large = false }: { large?: boolean }) {
                   {c.name}
                 </button>
               ))}
+              {!catMatches.length && (
+                <span className="px-1 text-xs text-muted-foreground">No matching categories</span>
+              )}
             </div>
             {!query && recent.length > 0 && (
               <>
@@ -928,33 +1052,74 @@ export function SearchBar({ large = false }: { large?: boolean }) {
 export function LocationSearch({
   value,
   onChange,
+  onSelectPlace,
+  locations: externalLocations,
   placeholder = "Search any city or country",
 }: {
   value: string;
   onChange: (id: string) => void;
+  onSelectPlace?: (place: Place | null) => void;
+  locations?: Place[];
   placeholder?: string;
 }) {
-  const [placeList, setPlaceList] = useState<Place[]>(places);
+  const [placeList, setPlaceList] = useState<Place[]>(externalLocations ?? []);
+  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
+  const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
-  const selected =
-    placeList.find((p) => p.id === value || p.city.toLowerCase() === value.toLowerCase()) ||
-    places.find((p) => p.id === value);
 
   useEffect(() => {
-    if (!text.trim()) {
-      getMarketplaceLocations().then((res) => {
-        if (res && res.length > 0) setPlaceList(res);
-      });
-      return;
+    if (externalLocations && externalLocations.length > 0 && !text.trim()) {
+      setPlaceList(externalLocations);
     }
+  }, [externalLocations, text]);
+
+  const selected =
+    (selectedPlace &&
+    (selectedPlace.id === value || selectedPlace.city.toLowerCase() === value.toLowerCase())
+      ? selectedPlace
+      : undefined) ||
+    placeList.find((p) => p.id === value || p.city.toLowerCase() === value.toLowerCase()) ||
+    externalLocations?.find((p) => p.id === value || p.city.toLowerCase() === value.toLowerCase());
+
+  useEffect(() => {
+    let active = true;
+    const trimmed = text.trim();
+    if (!trimmed) {
+      if (externalLocations && externalLocations.length > 0) {
+        setPlaceList(externalLocations);
+        return;
+      }
+      setLoading(true);
+      getMarketplaceLocations()
+        .then((res) => {
+          if (active) setPlaceList(res || []);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoading(true);
     const timer = setTimeout(() => {
-      getMarketplaceLocations(text.trim()).then((res) => {
-        if (res && res.length > 0) setPlaceList(res);
-      });
+      getMarketplaceLocations(trimmed)
+        .then((res) => {
+          if (active) setPlaceList(res || []);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoading(false);
+        });
     }, 250);
-    return () => clearTimeout(timer);
-  }, [text]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [text, externalLocations]);
 
   const matches = placeList
     .filter(
@@ -979,9 +1144,14 @@ export function LocationSearch({
           placeholder={placeholder}
           aria-label="Search location"
         />
-        {selected && (
+        {(selected || value) && (
           <button
-            onClick={() => onChange("")}
+            type="button"
+            onClick={() => {
+              setSelectedPlace(null);
+              onSelectPlace?.(null);
+              onChange("");
+            }}
             className="text-xs font-bold text-muted-foreground hover:text-brand"
             aria-label="Clear location"
           >
@@ -995,6 +1165,8 @@ export function LocationSearch({
             <button
               key={p.id}
               onMouseDown={() => {
+                setSelectedPlace(p);
+                onSelectPlace?.(p);
                 onChange(p.id);
                 setOpen(false);
               }}
@@ -1009,7 +1181,9 @@ export function LocationSearch({
             </button>
           ))}
           {!matches.length && (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No matching locations found</p>
+            <p className="px-3 py-2 text-sm text-muted-foreground">
+              {loading ? "Searching locations..." : "No matching locations found"}
+            </p>
           )}
         </div>
       )}
@@ -1151,25 +1325,74 @@ export function FilterPanel({
   setSearch,
   filters,
   setFilters,
+  locations: externalLocations,
+  selectedPlace: externalSelectedPlace,
+  onSelectPlace,
 }: {
   search: DiscoverSearch;
   setSearch: (p: Partial<DiscoverSearch>) => void;
   filters: Filters;
   setFilters: (f: Filters) => void;
+  locations?: Place[];
+  selectedPlace?: Place | null;
+  onSelectPlace?: (place: Place | null) => void;
 }) {
-  const place: Place | undefined = places.find((p) => p.id === search.location);
-  const [categoryList, setCategoryList] = useState<{ name: string; slug: string }[]>(categories);
+  const [localLocations, setLocalLocations] = useState<Place[]>([]);
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+
   useEffect(() => {
-    getMarketplaceCategories().then((cats) => {
-      if (cats && cats.length > 0) setCategoryList(cats);
+    let active = true;
+    getMarketplaceCategories()
+      .then((cats) => {
+        if (active && cats) setCategoryList(cats);
+      })
+      .catch(() => {});
+    if (!externalLocations) {
+      getMarketplaceLocations()
+        .then((locs) => {
+          if (active && locs) setLocalLocations(locs);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [externalLocations]);
+
+  const activeLocations = externalLocations ?? localLocations;
+  const place: Place | undefined =
+    (externalSelectedPlace &&
+    (externalSelectedPlace.id === search.location ||
+      externalSelectedPlace.city.toLowerCase() === search.location.toLowerCase())
+      ? externalSelectedPlace
+      : undefined) ||
+    activeLocations.find(
+      (p) => p.id === search.location || p.city.toLowerCase() === search.location.toLowerCase(),
+    );
+  const canUseRadius = Boolean(place && place.lat != null && place.lng != null);
+
+  const countryOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    activeLocations.forEach((p) => {
+      const code = p.countryCode || p.country;
+      const name = p.country || p.countryCode;
+      if (code && name && !seen.has(code)) {
+        seen.set(code, name);
+      }
     });
-  }, []);
+    return Array.from(seen.entries())
+      .map(([code, name]) => ({ code, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [activeLocations]);
+
   return (
     <div className="space-y-6">
       <div>
         <label className="filter-label">Location</label>
         <LocationSearch
           value={search.location}
+          locations={activeLocations}
+          {...(onSelectPlace ? { onSelectPlace } : {})}
           onChange={(id) => setSearch({ location: id, radius: id ? search.radius : 0 })}
         />
       </div>
@@ -1183,14 +1406,16 @@ export function FilterPanel({
           max={500}
           step={25}
           value={search.radius}
-          disabled={!place}
+          disabled={!canUseRadius}
           onChange={(e) => setSearch({ radius: +e.target.value })}
           className="w-full accent-brand disabled:opacity-40"
           aria-label="Radius in kilometres"
         />
-        {!place && (
+        {!search.location ? (
           <p className="text-xs text-muted-foreground">Pick a location to search by radius</p>
-        )}
+        ) : !canUseRadius ? (
+          <p className="text-xs text-muted-foreground">Coordinates unavailable for radius search</p>
+        ) : null}
       </div>
       <div>
         <label className="filter-label">Country</label>
@@ -1200,8 +1425,10 @@ export function FilterPanel({
           onChange={(e) => setSearch({ country: e.target.value })}
         >
           <option value="">All countries</option>
-          {countries.map((c) => (
-            <option key={c}>{c}</option>
+          {countryOptions.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
           ))}
         </select>
       </div>
@@ -1293,7 +1520,7 @@ export function FilterPanel({
           <option value={1500}>Up to ~$1,500</option>
         </select>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          Compared across currencies using demo rates
+          Filter by creator starting package rate
         </p>
       </div>
       <div className="space-y-3 border-t border-border pt-5 text-sm font-semibold">

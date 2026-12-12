@@ -40,6 +40,72 @@ export interface BackendLocationNode {
     | null;
 }
 
+const COUNTRY_NAMES: Record<string, string> = {
+  IN: "India",
+  AE: "United Arab Emirates",
+  GB: "United Kingdom",
+  US: "United States",
+  SG: "Singapore",
+  CA: "Canada",
+  AU: "Australia",
+  SA: "Saudi Arabia",
+  FR: "France",
+  DE: "Germany",
+};
+
+function normalizeCreatorLocation(creator: Creator): Creator {
+  const loc = creator.location;
+  const hasRealLocation =
+    Boolean(creator.city) ||
+    (Boolean(loc) &&
+      loc.id !== "kerala" &&
+      !loc.city?.endsWith("'s Location") &&
+      Boolean(loc.city || loc.country));
+
+  if (!hasRealLocation) {
+    return {
+      ...creator,
+      city: creator.city || "",
+      district: creator.district || "",
+      country: creator.country || "",
+      location: {
+        id: "",
+        city: "",
+        district: "",
+        region: "",
+        country: "",
+        countryCode: "",
+        lat: null,
+        lng: null,
+      },
+    };
+  }
+
+  const lat =
+    loc &&
+    typeof loc.lat === "number" &&
+    Number.isFinite(loc.lat) &&
+    !(loc.lat === 0 && loc.lng === 0)
+      ? loc.lat
+      : null;
+  const lng =
+    loc &&
+    typeof loc.lng === "number" &&
+    Number.isFinite(loc.lng) &&
+    !(loc.lat === 0 && loc.lng === 0)
+      ? loc.lng
+      : null;
+
+  return {
+    ...creator,
+    location: {
+      ...loc,
+      lat,
+      lng,
+    },
+  };
+}
+
 /**
  * Fetch full paginated list of creators from Django backend with search and query filters.
  */
@@ -57,7 +123,11 @@ export async function getMarketplacePaginatedCreators(
 
   const qs = query.toString();
   const endpoint = `/public/creators/${qs ? `?${qs}` : ""}`;
-  return await apiRequest<PublicCreatorsResponse>(endpoint, { timeoutMs: 8000 });
+  const res = await apiRequest<PublicCreatorsResponse>(endpoint, { timeoutMs: 8000 });
+  return {
+    ...res,
+    results: Array.isArray(res.results) ? res.results.map(normalizeCreatorLocation) : [],
+  };
 }
 
 /**
@@ -78,7 +148,7 @@ export async function getMarketplaceCreatorBySlug(slug: string): Promise<Creator
   try {
     const data = await apiRequest<Creator>(`/public/creators/${cleanSlug}/`, { timeoutMs: 6000 });
     if (data && data.name) {
-      return data;
+      return normalizeCreatorLocation(data);
     }
     return null;
   } catch (err: unknown) {
@@ -189,33 +259,32 @@ export async function getMarketplaceLocations(query?: string): Promise<Place[]> 
 
   if (data?.results && Array.isArray(data.results)) {
     return data.results.map((loc) => {
-      let parentName = "Kerala";
+      let parentName = "";
       if (loc.parent && typeof loc.parent === "object" && loc.parent.name) {
         parentName = loc.parent.name;
       } else if (typeof loc.parent_name === "string" && loc.parent_name) {
         parentName = loc.parent_name;
       }
 
+      const code = loc.country_code ? loc.country_code.toUpperCase() : "";
+      const parsedLat =
+        loc.latitude !== null && loc.latitude !== undefined && loc.latitude !== ("" as unknown)
+          ? Number(loc.latitude)
+          : null;
+      const parsedLng =
+        loc.longitude !== null && loc.longitude !== undefined && loc.longitude !== ("" as unknown)
+          ? Number(loc.longitude)
+          : null;
+
       return {
         id: String(loc.id),
         city: loc.name,
         district: parentName,
         region: parentName,
-        country:
-          loc.country_code === "IN"
-            ? "India"
-            : loc.country_code === "AE"
-              ? "United Arab Emirates"
-              : loc.country_code === "GB"
-                ? "United Kingdom"
-                : loc.country_code === "US"
-                  ? "United States"
-                  : loc.country_code === "SG"
-                    ? "Singapore"
-                    : "India",
-        countryCode: loc.country_code || "IN",
-        lat: loc.latitude ? Number(loc.latitude) : 10.8505,
-        lng: loc.longitude ? Number(loc.longitude) : 76.2711,
+        country: COUNTRY_NAMES[code] || code,
+        countryCode: code,
+        lat: parsedLat !== null && Number.isFinite(parsedLat) ? parsedLat : null,
+        lng: parsedLng !== null && Number.isFinite(parsedLng) ? parsedLng : null,
       };
     });
   }

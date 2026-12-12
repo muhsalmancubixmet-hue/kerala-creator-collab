@@ -2,7 +2,8 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { BadgeCheck, Building2, MapPin, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FeedPostCard } from "@/components/feed-post-card";
-import { BUSINESS_HUB_URL, Layout, SectionHeading, pageMeta } from "@/components/marketplace";
+import { Layout, SectionHeading, pageMeta } from "@/components/marketplace";
+import { useMarketplaceAuth } from "@/lib/auth";
 import { getPublicBusinessShowcase } from "@/services/social-feed-api";
 
 export const Route = createFileRoute("/business/$slug")({
@@ -36,27 +37,35 @@ export const Route = createFileRoute("/business/$slug")({
 function BusinessShowcasePage() {
   const data = Route.useLoaderData();
   const { business, results: posts } = data;
+  const { user, openTargetPortalWithSSO } = useMarketplaceAuth();
+  const isBusinessRole = user?.role === "BUSINESS";
 
   return (
     <Layout>
       <section className="border-b border-border bg-secondary/40 py-12">
         <div className="page-shell flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
+          <div className="flex min-w-0 items-start gap-4">
             <img
               src={
                 business.logo_url ||
                 `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(business.company_name)}`
               }
               alt={business.company_name}
-              className="size-20 rounded-2xl border border-border bg-card object-cover shadow-sm"
+              onError={(e) => {
+                const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(business.company_name)}`;
+                if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+              }}
+              className="size-14 shrink-0 rounded-2xl border border-border bg-card object-cover shadow-sm sm:size-20"
             />
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-3xl font-extrabold">{business.company_name}</h1>
-                {business.verified && <BadgeCheck className="size-5 text-brand" />}
+                <h1 className="break-words font-display text-2xl font-extrabold sm:text-3xl">{business.company_name}</h1>
+                {business.verified && <BadgeCheck className="size-5 shrink-0 text-brand" />}
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                {business.handle && <span className="font-semibold text-foreground">@{business.handle}</span>}
+                {business.handle && (
+                  <span className="font-semibold text-foreground">@{business.handle}</span>
+                )}
                 <span className="inline-flex items-center gap-1">
                   <Building2 className="size-3.5" /> {business.business_type}
                 </span>
@@ -74,11 +83,18 @@ function BusinessShowcasePage() {
             </div>
           </div>
 
-          <Button asChild>
-            <a href={`${BUSINESS_HUB_URL}/posts`} target="_blank" rel="noreferrer">
+          {isBusinessRole ? (
+            <Button
+              className="shrink-0"
+              onClick={() => void openTargetPortalWithSSO("business", "/posts")}
+            >
               Manage Brand Posts
-            </a>
-          </Button>
+            </Button>
+          ) : (
+            <Button className="shrink-0" asChild>
+              <Link to="/campaigns">View Open Campaigns</Link>
+            </Button>
+          )}
         </div>
       </section>
 
@@ -95,6 +111,9 @@ function BusinessShowcasePage() {
             <p className="mt-2 text-sm text-muted-foreground">
               No public collab posts approved by {business.company_name} yet.
             </p>
+            <Button variant="outline" size="sm" className="mt-4" asChild>
+              <Link to="/feed">Explore Feed</Link>
+            </Button>
           </div>
         ) : (
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

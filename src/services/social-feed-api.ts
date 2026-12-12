@@ -5,7 +5,7 @@
  * from Django `/api/v1/public/*` with in-memory session bookmarks (no localStorage).
  */
 
-import { apiRequest } from "@/lib/api-client";
+import { ApiError, apiRequest } from "@/lib/api-client";
 
 export type PostType = "IMAGE" | "VIDEO" | "REEL" | "CAROUSEL";
 
@@ -99,7 +99,9 @@ export function toggleSessionPostSave(post: PublicSocialPost): boolean {
     nowSaved = true;
   }
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(SAVED_POSTS_EVENT, { detail: { postId: post.id, nowSaved } }));
+    window.dispatchEvent(
+      new CustomEvent(SAVED_POSTS_EVENT, { detail: { postId: post.id, nowSaved } }),
+    );
   }
   return nowSaved;
 }
@@ -147,8 +149,11 @@ export async function getPublicFeed(params?: {
 export async function getPublicPostDetail(postId: string): Promise<PublicSocialPost | null> {
   try {
     return await apiRequest<PublicSocialPost>(`/public/posts/${postId}/`, { timeoutMs: 8000 });
-  } catch {
-    return null;
+  } catch (err: unknown) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
   }
 }
 
@@ -172,8 +177,11 @@ export async function getPublicBusinessShowcase(
       `/public/businesses/${clean}/?page=${page}`,
       { timeoutMs: 8000 },
     );
-  } catch {
-    return null;
+  } catch (err: unknown) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
   }
 }
 
@@ -192,14 +200,11 @@ export async function trackPublicPostMetric(
       views_count: number;
       shares_count: number;
       saves_count: number;
-    }>(
-      `/public/posts/${postId}/track/`,
-      {
-        method: "POST",
-        body: JSON.stringify({ action }),
-        timeoutMs: 4000,
-      },
-    );
+    }>(`/public/posts/${postId}/track/`, {
+      method: "POST",
+      body: JSON.stringify({ action }),
+      timeoutMs: 4000,
+    });
   } catch {
     return null;
   }

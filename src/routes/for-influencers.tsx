@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   BadgeCheck,
@@ -16,13 +16,13 @@ import {
   EmptyState,
   ErrorState,
   Layout,
-  LoadingSkeleton,
   SectionHeading,
   pageMeta,
   CREATOR_HUB_URL,
 } from "@/components/marketplace";
 import type { Creator } from "@/types/marketplace";
 import { getMarketplaceCreators } from "@/services/marketplace-api";
+import { useMarketplaceAuth } from "@/lib/auth";
 const benefits = [
   {
     icon: BadgeCheck,
@@ -64,19 +64,20 @@ export const Route = createFileRoute("/for-influencers")({
   component: Influencers,
 });
 function Influencers() {
+  const { user, openTargetPortalWithSSO } = useMarketplaceAuth();
   const [featured, setFeatured] = useState<Creator | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
-  const loadCreator = () => {
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
     getMarketplaceCreators({ page_size: 1 })
       .then((res) => {
-        if (active && res && res.length > 0 && res[0]) {
-          setFeatured(res[0]);
-        }
+        if (!active) return;
+        setFeatured(res && res.length > 0 && res[0] ? res[0] : null);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -90,37 +91,44 @@ function Influencers() {
     return () => {
       active = false;
     };
-  };
-
-  useEffect(() => {
-    return loadCreator();
-  }, []);
+  }, [retryTick]);
 
   const c = featured;
-  if (!c) return null;
+  const featuredCity = c?.city || c?.location?.city || "";
+
   return (
     <Layout>
       <section className="overflow-hidden bg-brand-soft">
         <div className="page-shell grid gap-10 py-14 lg:grid-cols-[.9fr_1.1fr] lg:items-center">
-          <div>
+          <div className="min-w-0">
             <p className="eyebrow">For influencers</p>
-            <h1 className="font-display text-5xl font-extrabold leading-[1.05] sm:text-6xl">
+            <h1 className="font-display text-4xl font-extrabold leading-[1.05] sm:text-5xl lg:text-6xl">
               Turn your creativity into your calling card.
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-8 text-muted-foreground">
               Build a professional profile, showcase your best work and let businesses discover what
               makes your voice different.
             </p>
-            <Button size="lg" className="mt-8" asChild>
-              <a href={`${CREATOR_HUB_URL}/signup`}>
-                Create Your Influencer Profile <ArrowRight />
-              </a>
-            </Button>
+            {user?.role === "CREATOR" ? (
+              <Button
+                size="lg"
+                className="mt-8 w-full px-5 sm:w-auto sm:px-8"
+                onClick={() => void openTargetPortalWithSSO("creator", "/")}
+              >
+                Open Creator Hub <ArrowRight />
+              </Button>
+            ) : (
+              <Button size="lg" className="mt-8 w-full px-5 sm:w-auto sm:px-8" asChild>
+                <a href={`${CREATOR_HUB_URL}/signup`}>
+                  Create Your Influencer Profile <ArrowRight />
+                </a>
+              </Button>
+            )}
             <p className="mt-3 text-xs text-muted-foreground">
               Free to create · Publish in minutes
             </p>
           </div>
-          <div className="relative mx-auto w-full max-w-2xl pb-10">
+          <div className="relative mx-auto w-full max-w-2xl min-w-0 pb-0 sm:pb-10">
             {loading ? (
               <div className="overflow-hidden rounded-xl border border-border bg-background p-6 shadow-elevated">
                 <div className="flex gap-4">
@@ -132,22 +140,26 @@ function Influencers() {
                 </div>
               </div>
             ) : error ? (
-              <ErrorState message={error} onRetry={loadCreator} />
+              <ErrorState message={error} onRetry={() => setRetryTick((t) => t + 1)} />
             ) : c ? (
-              <div className="overflow-hidden rounded-xl border border-border bg-background shadow-elevated">
-                <div className="grid grid-cols-[100px_1fr] gap-4 p-5">
+              <Link
+                to="/creator/$slug"
+                params={{ slug: c.slug }}
+                className="block overflow-hidden rounded-xl border border-border bg-background shadow-elevated transition hover:-translate-y-0.5"
+              >
+                <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-4 p-5 sm:grid-cols-[100px_minmax(0,1fr)]">
                   <CreatorPortrait creator={c} className="aspect-square rounded-full" />
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-1 font-display text-xl font-bold">
-                      {c.name}
+                      <span className="truncate">{c.name}</span>
                       {c.verified && (
-                        <BadgeCheck className="size-4 fill-brand text-primary-foreground" />
+                        <BadgeCheck className="size-4 shrink-0 fill-brand text-white" />
                       )}
                     </div>
-                    <p className="text-sm text-muted-foreground">
-                      {c.category} creator · {c.city || c.location?.city || "Kerala"}
+                    <p className="truncate text-sm text-muted-foreground">
+                      {c.category} creator{featuredCity ? ` · ${featuredCity}` : ""}
                     </p>
-                    <div className="mt-4 flex gap-5 text-xs">
+                    <div className="mt-4 flex flex-wrap gap-5 text-xs tabular-nums">
                       <span>
                         <strong className="block text-base">{c.followersLabel || "0"}</strong>
                         Followers
@@ -161,11 +173,11 @@ function Influencers() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             ) : (
               <EmptyState />
             )}
-            <div className="absolute -bottom-1 -left-3 rounded-lg bg-ink p-4 text-primary-foreground shadow-elevated">
+            <div className="mt-3 rounded-lg bg-ink p-4 text-white shadow-elevated sm:mt-0 sm:absolute sm:-bottom-1 sm:-left-3">
               <Sparkles className="size-4 text-brand" />
               <p className="mt-2 text-sm font-bold">
                 Your work.
@@ -195,19 +207,30 @@ function Influencers() {
         </div>
       </section>
       <section className="page-shell">
-        <div className="grid rounded-xl bg-ink p-8 text-primary-foreground sm:p-12 lg:grid-cols-[1fr_auto] lg:items-center">
+        <div className="grid rounded-xl bg-ink p-8 text-white sm:p-12 lg:grid-cols-[1fr_auto] lg:items-center">
           <div>
             <p className="eyebrow">Your next chapter</p>
-            <h2 className="font-display text-4xl font-extrabold">
+            <h2 className="font-display text-3xl font-extrabold sm:text-4xl">
               Make it easy for brands to choose you.
             </h2>
-            <p className="mt-3 text-primary-foreground/60">
+            <p className="mt-3 text-white/75">
               Create your free public creator profile today.
             </p>
           </div>
-          <Button size="lg" variant="secondary" className="mt-6 lg:mt-0" asChild>
-            <a href={`${CREATOR_HUB_URL}/signup`}>Create Your Influencer Profile</a>
-          </Button>
+          {user?.role === "CREATOR" ? (
+            <Button
+              size="lg"
+              variant="secondary"
+              className="mt-6 w-full px-5 sm:w-auto sm:px-8 lg:mt-0"
+              onClick={() => void openTargetPortalWithSSO("creator", "/")}
+            >
+              Open Creator Hub
+            </Button>
+          ) : (
+            <Button size="lg" variant="secondary" className="mt-6 w-full px-5 sm:w-auto sm:px-8 lg:mt-0" asChild>
+              <a href={`${CREATOR_HUB_URL}/signup`}>Create Your Influencer Profile</a>
+            </Button>
+          )}
         </div>
       </section>
     </Layout>

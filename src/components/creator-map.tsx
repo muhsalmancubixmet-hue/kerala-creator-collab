@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
@@ -11,9 +11,23 @@ type Props = {
   className?: string | undefined;
 };
 
+function hasValidCoordinates(
+  c: Creator,
+): c is Creator & { location: Creator["location"] & { lat: number; lng: number } } {
+  return (
+    Boolean(c.location) &&
+    typeof c.location.lat === "number" &&
+    typeof c.location.lng === "number" &&
+    Number.isFinite(c.location.lat) &&
+    Number.isFinite(c.location.lng) &&
+    !(c.location.lat === 0 && c.location.lng === 0)
+  );
+}
+
 /** Reusable global creator map (Leaflet + OpenStreetMap). Leaflet is loaded after hydration. */
 export function CreatorMap({ items, center, radiusKm, className }: Props) {
   const el = useRef<HTMLDivElement>(null);
+  const validItems = useMemo(() => items.filter(hasValidCoordinates), [items]);
   const state = useRef<{
     L?: typeof import("leaflet");
     map?: import("leaflet").Map;
@@ -56,15 +70,13 @@ export function CreatorMap({ items, center, radiusKm, className }: Props) {
       L as unknown as { markerClusterGroup: (o?: object) => import("leaflet").LayerGroup }
     ).markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 50 });
 
-    const validItems = items.filter(
-      (c) => c.location && typeof c.location.lat === "number" && typeof c.location.lng === "number",
-    );
+    const currentValidItems = items.filter(hasValidCoordinates);
 
-    validItems.forEach((c) => {
+    currentValidItems.forEach((c) => {
       const avatarUrl = c.photo_url || c.sprite;
       const bgStyle = avatarUrl
         ? `background-image:url('${encodeURI(avatarUrl)}');background-size:cover;background-position:${c.position || "50% 50%"};`
-        : "background-color:hsl(var(--brand-soft));";
+        : "background-color:var(--brand-soft);";
 
       const icon = L.divIcon({
         className: "creator-pin",
@@ -83,7 +95,10 @@ export function CreatorMap({ items, center, radiusKm, className }: Props) {
       popupContent.appendChild(strongName);
 
       const smallDetails = document.createElement("small");
-      smallDetails.textContent = `${c.category || "Creator"} · ${c.city || c.location?.city || "Kerala"}, ${c.location?.countryCode || "IN"}`;
+      const placeText = [c.city || c.location?.city, c.location?.countryCode || c.country]
+        .filter(Boolean)
+        .join(", ");
+      smallDetails.textContent = [c.category || "Creator", placeText].filter(Boolean).join(" · ");
       popupContent.appendChild(smallDetails);
 
       const smallStats = document.createElement("small");
@@ -108,11 +123,14 @@ export function CreatorMap({ items, center, radiusKm, className }: Props) {
       map.fitBounds(state.current.circle.getBounds(), { padding: [20, 20] });
     } else if (center) {
       map.setView([center.lat, center.lng], 9);
-    } else if (validItems.length) {
-      map.fitBounds(L.latLngBounds(validItems.map((c) => [c.location.lat, c.location.lng])), {
-        padding: [40, 40],
-        maxZoom: 8,
-      });
+    } else if (currentValidItems.length) {
+      map.fitBounds(
+        L.latLngBounds(currentValidItems.map((c) => [c.location.lat, c.location.lng])),
+        {
+          padding: [40, 40],
+          maxZoom: 8,
+        },
+      );
     }
   };
 
@@ -120,10 +138,21 @@ export function CreatorMap({ items, center, radiusKm, className }: Props) {
 
   return (
     <div
-      ref={el}
-      className={className ?? "h-[480px] w-full overflow-hidden rounded-lg border border-border"}
-      role="region"
-      aria-label="Creator map"
-    />
+      className={`relative isolate z-0 ${className ?? "h-[360px] w-full overflow-hidden rounded-lg border border-border sm:h-[480px]"}`}
+    >
+      <div
+        ref={el}
+        className="h-full w-full"
+        role="region"
+        aria-label="Creator map"
+      />
+      {validItems.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 z-[400] grid place-items-center p-4">
+          <div className="rounded-lg border border-border bg-background/90 px-4 py-2.5 text-center text-xs font-medium text-muted-foreground shadow-sm backdrop-blur-sm">
+            No mapped creator coordinates for the current filters.
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

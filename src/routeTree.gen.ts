@@ -16,9 +16,11 @@ import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as FeedRouteImport } from './routes/feed'
 import { Route as ForBusinessesRouteImport } from './routes/for-businesses'
 import { Route as ForInfluencersRouteImport } from './routes/for-influencers'
+import { Route as SsoCallbackRouteImport } from './routes/sso-callback'
 import { Route as BusinessSlugRouteImport } from './routes/business.$slug'
 import { Route as CreatorSlugRouteImport } from './routes/creator.$slug'
 import { Route as PostPostIdRouteImport } from './routes/post.$postId'
+import { Route as SiteSlugRouteImport } from './routes/site.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -55,6 +57,11 @@ const ForInfluencersRoute = ForInfluencersRouteImport.update({
   path: '/for-influencers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SsoCallbackRoute = SsoCallbackRouteImport.update({
+  id: '/sso-callback',
+  path: '/sso-callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BusinessSlugRoute = BusinessSlugRouteImport.update({
   id: '/business/$slug',
   path: '/business/$slug',
@@ -70,6 +77,11 @@ const PostPostIdRoute = PostPostIdRouteImport.update({
   path: '/post/$postId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SiteSlugRoute = SiteSlugRouteImport.update({
+  id: '/site/$slug',
+  path: '/site/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -79,9 +91,11 @@ export interface FileRoutesByFullPath {
   '/feed': typeof FeedRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/for-influencers': typeof ForInfluencersRoute
+  '/sso-callback': typeof SsoCallbackRoute
   '/business/$slug': typeof BusinessSlugRoute
   '/creator/$slug': typeof CreatorSlugRoute
   '/post/$postId': typeof PostPostIdRoute
+  '/site/$slug': typeof SiteSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -91,9 +105,11 @@ export interface FileRoutesByTo {
   '/feed': typeof FeedRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/for-influencers': typeof ForInfluencersRoute
+  '/sso-callback': typeof SsoCallbackRoute
   '/business/$slug': typeof BusinessSlugRoute
   '/creator/$slug': typeof CreatorSlugRoute
   '/post/$postId': typeof PostPostIdRoute
+  '/site/$slug': typeof SiteSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -104,9 +120,11 @@ export interface FileRoutesById {
   '/feed': typeof FeedRoute
   '/for-businesses': typeof ForBusinessesRoute
   '/for-influencers': typeof ForInfluencersRoute
+  '/sso-callback': typeof SsoCallbackRoute
   '/business/$slug': typeof BusinessSlugRoute
   '/creator/$slug': typeof CreatorSlugRoute
   '/post/$postId': typeof PostPostIdRoute
+  '/site/$slug': typeof SiteSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -118,9 +136,11 @@ export interface FileRouteTypes {
     | '/feed'
     | '/for-businesses'
     | '/for-influencers'
+    | '/sso-callback'
     | '/business/$slug'
     | '/creator/$slug'
     | '/post/$postId'
+    | '/site/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -130,9 +150,11 @@ export interface FileRouteTypes {
     | '/feed'
     | '/for-businesses'
     | '/for-influencers'
+    | '/sso-callback'
     | '/business/$slug'
     | '/creator/$slug'
     | '/post/$postId'
+    | '/site/$slug'
   id:
     | '__root__'
     | '/'
@@ -142,9 +164,11 @@ export interface FileRouteTypes {
     | '/feed'
     | '/for-businesses'
     | '/for-influencers'
+    | '/sso-callback'
     | '/business/$slug'
     | '/creator/$slug'
     | '/post/$postId'
+    | '/site/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -155,9 +179,11 @@ export interface RootRouteChildren {
   FeedRoute: typeof FeedRoute
   ForBusinessesRoute: typeof ForBusinessesRoute
   ForInfluencersRoute: typeof ForInfluencersRoute
+  SsoCallbackRoute: typeof SsoCallbackRoute
   BusinessSlugRoute: typeof BusinessSlugRoute
   CreatorSlugRoute: typeof CreatorSlugRoute
   PostPostIdRoute: typeof PostPostIdRoute
+  SiteSlugRoute: typeof SiteSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -211,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ForInfluencersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sso-callback': {
+      id: '/sso-callback'
+      path: '/sso-callback'
+      fullPath: '/sso-callback'
+      preLoaderRoute: typeof SsoCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/business/$slug': {
       id: '/business/$slug'
       path: '/business/$slug'
@@ -232,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PostPostIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/site/$slug': {
+      id: '/site/$slug'
+      path: '/site/$slug'
+      fullPath: '/site/$slug'
+      preLoaderRoute: typeof SiteSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -243,9 +283,11 @@ const rootRouteChildren: RootRouteChildren = {
   FeedRoute: FeedRoute,
   ForBusinessesRoute: ForBusinessesRoute,
   ForInfluencersRoute: ForInfluencersRoute,
+  SsoCallbackRoute: SsoCallbackRoute,
   BusinessSlugRoute: BusinessSlugRoute,
   CreatorSlugRoute: CreatorSlugRoute,
   PostPostIdRoute: PostPostIdRoute,
+  SiteSlugRoute: SiteSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

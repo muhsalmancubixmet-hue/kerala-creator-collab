@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Send, Loader2, Sparkles, Building, Mail, Phone, User, DollarSign } from "lucide-react";
 import { toast } from "sonner";
+import { useMarketplaceAuth } from "@/lib/auth";
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,8 @@ export function CollaborationDialog({
   defaultService,
   defaultPrice,
 }: CollaborationDialogProps) {
+  const { user } = useMarketplaceAuth();
+  const fieldId = useId();
   const [clientName, setClientName] = useState("");
   const [clientEmail, setClientEmail] = useState("");
   const [clientPhone, setClientPhone] = useState("");
@@ -38,9 +41,25 @@ export function CollaborationDialog({
   const [subject, setSubject] = useState(
     defaultService ? `${defaultService} Collaboration Brief` : "Influencer Campaign Proposal",
   );
-  const [budget, setBudget] = useState(defaultPrice ? String(defaultPrice) : "25000");
+  const [budget, setBudget] = useState(defaultPrice != null ? String(defaultPrice) : "");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setSubject(
+      defaultService ? `${defaultService} Collaboration Brief` : "Influencer Campaign Proposal",
+    );
+    setBudget(defaultPrice != null ? String(defaultPrice) : "");
+    setMessage("");
+  }, [open, creator.handle, defaultService, defaultPrice]);
+
+  useEffect(() => {
+    if (!open || !user) return;
+    setClientName((prev) => prev || user.display_name || user.first_name || "");
+    setClientEmail((prev) => prev || user.email || "");
+    setCompanyName((prev) => prev || user.company_name || "");
+  }, [open, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,7 +94,9 @@ export function CollaborationDialog({
         const matchedService = creator.services?.find(
           (s) => s.name.toLowerCase() === defaultService.toLowerCase() || s.id === defaultService,
         );
-        payload.service_id = matchedService?.id || defaultService;
+        if (matchedService?.id) {
+          payload.service_id = matchedService.id;
+        }
       }
 
       const res = await submitCollaborationInquiry(payload);
@@ -103,10 +124,10 @@ export function CollaborationDialog({
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <span className="grid size-9 place-items-center rounded-lg bg-brand-soft text-brand">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
               <Sparkles className="size-4" />
             </span>
-            <DialogTitle className="text-xl font-bold font-display">
+            <DialogTitle className="pr-6 text-xl font-bold font-display">
               Request Collaboration with {creator.name}
             </DialogTitle>
           </div>
@@ -119,10 +140,14 @@ export function CollaborationDialog({
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1.5">
+              <label
+                htmlFor={`${fieldId}-name`}
+                className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1.5"
+              >
                 <User className="size-3.5" /> Your Name *
               </label>
               <input
+                id={`${fieldId}-name`}
                 type="text"
                 required
                 value={clientName}
@@ -133,10 +158,14 @@ export function CollaborationDialog({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1.5">
+              <label
+                htmlFor={`${fieldId}-company`}
+                className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1.5"
+              >
                 <Building className="size-3.5" /> Company / Brand Name
               </label>
               <input
+                id={`${fieldId}-company`}
                 type="text"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
@@ -148,10 +177,14 @@ export function CollaborationDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1.5">
+              <label
+                htmlFor={`${fieldId}-email`}
+                className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1.5"
+              >
                 <Mail className="size-3.5" /> Work Email *
               </label>
               <input
+                id={`${fieldId}-email`}
                 type="email"
                 required
                 value={clientEmail}
@@ -162,10 +195,14 @@ export function CollaborationDialog({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1.5">
+              <label
+                htmlFor={`${fieldId}-phone`}
+                className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1.5"
+              >
                 <Phone className="size-3.5" /> Phone Number (Optional)
               </label>
               <input
+                id={`${fieldId}-phone`}
                 type="tel"
                 value={clientPhone}
                 onChange={(e) => setClientPhone(e.target.value)}
@@ -177,10 +214,14 @@ export function CollaborationDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground uppercase">
+              <label
+                htmlFor={`${fieldId}-subject`}
+                className="text-xs font-bold text-muted-foreground uppercase"
+              >
                 Subject / Campaign Title *
               </label>
               <input
+                id={`${fieldId}-subject`}
                 type="text"
                 required
                 value={subject}
@@ -191,13 +232,17 @@ export function CollaborationDialog({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1">
+              <label
+                htmlFor={`${fieldId}-budget`}
+                className="text-xs font-bold text-muted-foreground uppercase flex items-center gap-1"
+              >
                 <DollarSign className="size-3.5" /> Budget ({creator.currency || "INR"})
               </label>
               <input
+                id={`${fieldId}-budget`}
                 type="number"
                 min="0"
-                step="500"
+                step="any"
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
                 placeholder="25000"
@@ -207,10 +252,14 @@ export function CollaborationDialog({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-muted-foreground uppercase">
+            <label
+              htmlFor={`${fieldId}-message`}
+              className="text-xs font-bold text-muted-foreground uppercase"
+            >
               Campaign Brief & Deliverables *
             </label>
             <textarea
+              id={`${fieldId}-message`}
               required
               rows={4}
               value={message}

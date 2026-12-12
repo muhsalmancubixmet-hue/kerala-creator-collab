@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, useState, useTransition } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
+import { X } from "lucide-react";
+import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -22,9 +24,12 @@ import {
   type DiscoverSearch,
   type Filters,
 } from "@/components/marketplace";
-import { placeById, placeLabel } from "@/data/marketplace";
-import type { Creator } from "@/types/marketplace";
-import { getMarketplacePaginatedCreators } from "@/services/marketplace-api";
+import { placeLabel } from "@/data/marketplace";
+import type { Creator, Place } from "@/types/marketplace";
+import {
+  getMarketplaceLocations,
+  getMarketplacePaginatedCreators,
+} from "@/services/marketplace-api";
 
 const CreatorMap = lazy(() =>
   import("@/components/creator-map").then((m) => ({ default: m.CreatorMap })),
@@ -69,9 +74,46 @@ function Discover() {
   const [hasMore, setHasMore] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
   const [creatorPool, setCreatorPool] = useState<Creator[]>([]);
+  const [locations, setLocations] = useState<Place[]>([]);
+  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
-  const place = placeById(s.location);
+  useEffect(() => {
+    setFilters((prev) => {
+      const nextPlatforms = s.platform ? [s.platform] : [];
+      if (
+        prev.platforms.length === nextPlatforms.length &&
+        prev.platforms.every((p, i) => p === nextPlatforms[i])
+      ) {
+        return prev;
+      }
+      return { ...prev, platforms: nextPlatforms };
+    });
+  }, [s.platform]);
+
+  useEffect(() => {
+    let active = true;
+    getMarketplaceLocations()
+      .then((res) => {
+        if (active && res) setLocations(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const place =
+    (selectedPlace &&
+    (selectedPlace.id === s.location ||
+      selectedPlace.city.toLowerCase() === s.location.toLowerCase())
+      ? selectedPlace
+      : undefined) ||
+    locations.find((p) => p.id === s.location || p.city.toLowerCase() === s.location.toLowerCase());
+  const placeLat = place?.lat ?? undefined;
+  const placeLng = place?.lng ?? undefined;
+  const activeRadius = s.radius && placeLat != null && placeLng != null ? s.radius : undefined;
 
   // Fetch initial results upon any filter / search parameter mutation
   useEffect(() => {
@@ -87,14 +129,16 @@ function Discover() {
       location: s.location || undefined,
       country: s.country || undefined,
       platform: filters.platforms[0] || s.platform || undefined,
+      language: filters.languages[0] || undefined,
       min_followers: filters.minFollowers ? filters.minFollowers * 1000 : undefined,
       min_engagement: filters.minEngagement || undefined,
+      max_price: filters.maxPriceUSD || undefined,
       verified: filters.verified || undefined,
       remote: filters.remote || undefined,
       available: filters.available || undefined,
-      lat: place?.lat,
-      lng: place?.lng,
-      radius: s.radius || undefined,
+      lat: placeLat,
+      lng: placeLng,
+      radius: activeRadius,
       sort: s.sort,
       page: 1,
       page_size: 12,
@@ -136,8 +180,10 @@ function Discover() {
     filters.remote,
     filters.platforms,
     filters.languages,
-    place?.lat,
-    place?.lng,
+    placeLat,
+    placeLng,
+    activeRadius,
+    retryCount,
   ]);
 
   // Load subsequent page when "Load more" is triggered
@@ -153,14 +199,16 @@ function Discover() {
         location: s.location || undefined,
         country: s.country || undefined,
         platform: filters.platforms[0] || s.platform || undefined,
+        language: filters.languages[0] || undefined,
         min_followers: filters.minFollowers ? filters.minFollowers * 1000 : undefined,
         min_engagement: filters.minEngagement || undefined,
+        max_price: filters.maxPriceUSD || undefined,
         verified: filters.verified || undefined,
         remote: filters.remote || undefined,
         available: filters.available || undefined,
-        lat: place?.lat,
-        lng: place?.lng,
-        radius: s.radius || undefined,
+        lat: placeLat,
+        lng: placeLng,
+        radius: activeRadius,
         sort: s.sort,
         page: nextPage,
         page_size: 12,
@@ -170,7 +218,9 @@ function Discover() {
       setPage(nextPage);
       setHasMore(Boolean(res.next));
     } catch (err) {
-      console.warn("Failed to load next page:", err);
+      const msg =
+        err instanceof Error ? err.message : "Failed to load more creators. Please try again.";
+      toast.error(msg);
     } finally {
       setLoadingMore(false);
     }
@@ -178,19 +228,142 @@ function Discover() {
 
   const clear = () => {
     setFilters(emptyFilters);
-    setSearch({ q: "", category: "", location: "", country: "", platform: "", radius: 0 });
+    setSelectedPlace(null);
+    setSearch({
+      q: "",
+      category: "",
+      location: "",
+      country: "",
+      platform: "",
+      radius: 0,
+      sort: "relevance",
+    });
   };
 
+  const activeFilterChips: Array<{ key: string; label: string; onRemove: () => void }> = [];
+  if (s.q) {
+    activeFilterChips.push({
+      key: "q",
+      label: `Search: "${s.q}"`,
+      onRemove: () => setSearch({ q: "" }),
+    });
+  }
+  if (s.category) {
+    activeFilterChips.push({
+      key: "category",
+      label: `Category: ${s.category}`,
+      onRemove: () => setSearch({ category: "" }),
+    });
+  }
+  if (s.location) {
+    activeFilterChips.push({
+      key: "location",
+      label: `Location: ${place ? placeLabel(place) : s.location}`,
+      onRemove: () => {
+        setSelectedPlace(null);
+        setSearch({ location: "", radius: 0 });
+      },
+    });
+  }
+  if (s.radius > 0) {
+    activeFilterChips.push({
+      key: "radius",
+      label: `Radius: ${s.radius} km`,
+      onRemove: () => setSearch({ radius: 0 }),
+    });
+  }
+  if (s.country) {
+    const countryName = locations.find((p) => p.countryCode === s.country)?.country || s.country;
+    activeFilterChips.push({
+      key: "country",
+      label: `Country: ${countryName}`,
+      onRemove: () => setSearch({ country: "" }),
+    });
+  }
+  const activePlatforms = filters.platforms.length > 0 ? filters.platforms : s.platform ? [s.platform] : [];
+  activePlatforms.forEach((p) => {
+    activeFilterChips.push({
+      key: `platform-${p}`,
+      label: p,
+      onRemove: () => {
+        setFilters((prev) => ({ ...prev, platforms: prev.platforms.filter((x) => x !== p) }));
+        if (s.platform === p) setSearch({ platform: "" });
+      },
+    });
+  });
+  filters.languages.forEach((lang) => {
+    activeFilterChips.push({
+      key: `lang-${lang}`,
+      label: lang,
+      onRemove: () =>
+        setFilters((prev) => ({ ...prev, languages: prev.languages.filter((x) => x !== lang) })),
+    });
+  });
+  if (filters.minFollowers > 0) {
+    activeFilterChips.push({
+      key: "minFollowers",
+      label: `${filters.minFollowers}K+ followers`,
+      onRemove: () => setFilters((prev) => ({ ...prev, minFollowers: 0 })),
+    });
+  }
+  if (filters.minEngagement > 0) {
+    activeFilterChips.push({
+      key: "minEngagement",
+      label: `${filters.minEngagement}%+ engagement`,
+      onRemove: () => setFilters((prev) => ({ ...prev, minEngagement: 0 })),
+    });
+  }
+  if (filters.maxPriceUSD > 0) {
+    activeFilterChips.push({
+      key: "maxPriceUSD",
+      label: `Up to ~$${filters.maxPriceUSD}`,
+      onRemove: () => setFilters((prev) => ({ ...prev, maxPriceUSD: 0 })),
+    });
+  }
+  if (filters.available) {
+    activeFilterChips.push({
+      key: "available",
+      label: "Available now",
+      onRemove: () => setFilters((prev) => ({ ...prev, available: false })),
+    });
+  }
+  if (filters.remote) {
+    activeFilterChips.push({
+      key: "remote",
+      label: "Remote",
+      onRemove: () => setFilters((prev) => ({ ...prev, remote: false })),
+    });
+  }
+  if (filters.verified) {
+    activeFilterChips.push({
+      key: "verified",
+      label: "Verified",
+      onRemove: () => setFilters((prev) => ({ ...prev, verified: false })),
+    });
+  }
+  const activeFilterCount = activeFilterChips.length;
+
   const panel = (
-    <FilterPanel search={s} setSearch={setSearch} filters={filters} setFilters={setFilters} />
+    <FilterPanel
+      search={s}
+      setSearch={setSearch}
+      filters={filters}
+      setFilters={setFilters}
+      locations={locations}
+      selectedPlace={selectedPlace}
+      onSelectPlace={setSelectedPlace}
+    />
   );
+
+  const mapCenter =
+    place && place.lat != null && place.lng != null ? { lat: place.lat, lng: place.lng } : null;
 
   const map = mounted ? (
     <Suspense fallback={<div className="h-[480px] animate-pulse rounded-lg bg-muted" />}>
       <CreatorMap
         items={creatorPool}
-        center={place ?? null}
-        radiusKm={s.radius || undefined}
+        center={mapCenter}
+        radiusKm={activeRadius}
         className={
           s.view === "split"
             ? "h-[min(70vh,640px)] w-full overflow-hidden rounded-lg border border-border lg:sticky lg:top-24"
@@ -205,16 +378,19 @@ function Discover() {
   const resultsContent = loading ? (
     <LoadingSkeleton />
   ) : error ? (
-    <ErrorState
-      message={error}
-      onRetry={() => {
-        setPage(1);
-      }}
-    />
+    <ErrorState message={error} onRetry={() => setRetryCount((c) => c + 1)} />
   ) : creatorPool.length > 0 ? (
     <CreatorGrid items={creatorPool} compact={compact || s.view === "split"} />
   ) : (
-    <EmptyState />
+    <EmptyState
+      action={
+        activeFilterCount > 0 ? (
+          <Button type="button" variant="outline" onClick={clear}>
+            Clear all filters
+          </Button>
+        ) : undefined
+      }
+    />
   );
 
   return (
@@ -247,39 +423,63 @@ function Discover() {
           </div>
         </aside>
         <section className="min-w-0">
-          <div className="sticky top-18 z-20 -mx-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border bg-background/95 px-4 py-4 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-0">
-            <div className="min-w-0">
+          <div className="sticky top-16 sm:top-18 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-4 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-0">
+            <div className="min-w-[140px] flex-1">
               <h2 className="truncate font-display text-xl font-bold">
                 {loading ? "Searching creators..." : `${totalCount} creators found`}
               </h2>
               <p className="truncate text-xs text-muted-foreground">
                 {place
-                  ? `${s.radius ? `Within ${s.radius} km of ` : "In "}${placeLabel(place)}`
-                  : s.country || "Worldwide"}{" "}
+                  ? `${activeRadius ? `Within ${activeRadius} km of ` : "In "}${placeLabel(place)}`
+                  : locations.find((p) => p.countryCode === s.country)?.country ||
+                    s.country ||
+                    "Worldwide"}{" "}
                 · live directory
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Sheet>
                 <SheetTrigger asChild>
                   <Button
                     variant="outline"
-                    size="icon"
-                    className="lg:hidden"
+                    size="sm"
+                    className="relative gap-1.5 lg:hidden"
                     aria-label="Open filters"
                   >
-                    <SlidersHorizontal />
+                    <SlidersHorizontal className="size-4" />
+                    <span className="hidden sm:inline">Filters</span>
+                    {activeFilterCount > 0 && (
+                      <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-white">
+                        {activeFilterCount}
+                      </span>
+                    )}
                   </Button>
                 </SheetTrigger>
                 <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-xl">
-                  <SheetHeader>
-                    <SheetTitle>Filter creators</SheetTitle>
+                  <SheetHeader className="flex-row items-center justify-between pr-8">
+                    <SheetTitle className="flex items-center gap-2">
+                      Filter creators
+                      {activeFilterCount > 0 && (
+                        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-bold text-brand">
+                          {activeFilterCount}
+                        </span>
+                      )}
+                    </SheetTitle>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={clear}
+                        className="text-xs font-bold text-brand hover:underline"
+                      >
+                        Clear all
+                      </button>
+                    )}
                   </SheetHeader>
                   <div className="mt-6 pb-6">{panel}</div>
                 </SheetContent>
               </Sheet>
               <select
-                className="field hidden w-auto sm:block"
+                className="field w-auto max-w-[140px] py-1.5 text-xs sm:max-w-none sm:py-2 sm:text-sm"
                 value={s.sort}
                 onChange={(e) => setSearch({ sort: e.target.value })}
                 aria-label="Sort creators"
@@ -332,6 +532,29 @@ function Discover() {
             </div>
           </div>
           <div className="pt-6">
+            {activeFilterChips.length > 0 && (
+              <div className="mb-5 flex flex-wrap items-center gap-2">
+                {activeFilterChips.map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={chip.onRemove}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand transition hover:bg-brand/15"
+                  >
+                    <span className="truncate">{chip.label}</span>
+                    <X className="size-3 shrink-0" aria-hidden="true" />
+                    <span className="sr-only">Remove {chip.label} filter</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={clear}
+                  className="px-2 py-1 text-xs font-bold text-muted-foreground hover:text-foreground"
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
             {s.view === "map" && (
               <div className="space-y-6">
                 {map}

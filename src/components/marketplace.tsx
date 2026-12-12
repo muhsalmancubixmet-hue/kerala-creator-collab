@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -16,6 +16,7 @@ import {
   Instagram,
   Linkedin,
   List,
+  LogOut,
   MapPin,
   Menu,
   Moon,
@@ -30,21 +31,24 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useThemeMode } from "@/lib/theme";
+import { useMarketplaceAuth } from "@/lib/auth";
+import { getBusinessHubUrl, getCreatorHubUrl, getSiteUrl } from "@/lib/env";
 import {
   campaignBudget,
   campaignLocation,
-  categories,
-  countries,
-  creators,
   languages,
   placeLabel,
-  places,
   platforms,
-  formatMoney,
-  formatRange,
 } from "@/data/marketplace";
 import type { Campaign, Creator, Place, Category } from "@/types/marketplace";
 import {
@@ -54,23 +58,9 @@ import {
 } from "@/services/marketplace-api";
 import { CampaignDetailDialog } from "@/components/campaign-dialog";
 
-const normalizePortalUrl = (url: string | undefined, fallback: string): string => {
-  const target = (url && url.trim()) || fallback;
-  return target.replace(/\/+$/, "");
-};
-
-export const CREATOR_HUB_URL = normalizePortalUrl(
-  import.meta.env["VITE_CREATOR_HUB_URL"] as string | undefined,
-  "http://localhost:8080"
-);
-export const BUSINESS_HUB_URL = normalizePortalUrl(
-  import.meta.env["VITE_BUSINESS_HUB_URL"] as string | undefined,
-  "http://localhost:8083"
-);
-export const SITE_URL = normalizePortalUrl(
-  import.meta.env["VITE_SITE_URL"] as string | undefined,
-  "http://localhost:8082"
-);
+export const CREATOR_HUB_URL = getCreatorHubUrl();
+export const BUSINESS_HUB_URL = getBusinessHubUrl();
+export const SITE_URL = getSiteUrl();
 
 export const SAVED_STORAGE_KEY = "ic-saved-creators";
 export const SAVED_EVENT = "ic-saved-creators-changed";
@@ -141,22 +131,30 @@ const nav = [
 
 export function SavedCreatorsDrawer() {
   const [open, setOpen] = useState(false);
-  const [savedList, setSavedList] = useState<Creator[]>([]);
+  const [removingSlug, setRemovingSlug] = useState<string | null>(null);
+  const {
+    isAuthenticated,
+    savedCreators,
+    toggleSaveCreator,
+    openLoginModal,
+    openTargetPortalWithSSO,
+  } = useMarketplaceAuth();
 
-  useEffect(() => {
-    const sync = () => setSavedList(getSavedCreators());
-    sync();
-    window.addEventListener(SAVED_EVENT, sync);
-    return () => window.removeEventListener(SAVED_EVENT, sync);
-  }, []);
-
-  const handleRemove = (slug: string) => {
-    if (typeof window === "undefined") return;
-    const next = savedList.filter((c) => c.slug !== slug);
-    localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
-    setSavedList(next);
-    window.dispatchEvent(new Event(SAVED_EVENT));
-    toast.info("Removed from saved list");
+  const handleRemove = async (creator: Creator) => {
+    setRemovingSlug(creator.slug);
+    try {
+      const stillSaved = await toggleSaveCreator(creator);
+      if (!stillSaved) {
+        toast(`${creator.name} removed from saved creators`, {
+          action: {
+            label: "Undo",
+            onClick: () => void toggleSaveCreator(creator),
+          },
+        });
+      }
+    } finally {
+      setRemovingSlug((prev) => (prev === creator.slug ? null : prev));
+    }
   };
 
   return (
@@ -170,59 +168,87 @@ export function SavedCreatorsDrawer() {
         >
           <Bookmark className="size-4 text-brand" />
           <span className="hidden sm:inline">Saved</span>
-          {savedList.length > 0 && (
-            <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-primary-foreground">
-              {savedList.length}
+          {isAuthenticated && savedCreators.length > 0 && (
+            <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-white">
+              {savedCreators.length}
             </span>
           )}
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-full sm:max-w-md flex flex-col justify-between">
-        <div>
+      <SheetContent className="flex w-full flex-col justify-between overflow-y-auto sm:max-w-md">
+        <div className="flex min-h-0 flex-1 flex-col">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2 font-display">
               <Bookmark className="size-5 fill-brand text-brand" />
-              Saved Creators ({savedList.length})
+              Saved Creators ({savedCreators.length})
             </SheetTitle>
           </SheetHeader>
-          <div className="mt-6 space-y-3 overflow-y-auto max-h-[60vh] pr-1">
-            {savedList.length === 0 ? (
-              <div className="py-12 text-center text-muted-foreground">
-                <Bookmark className="size-10 mx-auto text-muted-foreground/30 mb-2" />
-                <p className="text-sm font-medium">Your saved list is empty.</p>
-                <p className="text-xs mt-1">
+          <div className="mt-6 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            {!isAuthenticated ? (
+              <div className="space-y-3 py-12 text-center text-muted-foreground">
+                <Bookmark className="mx-auto mb-2 size-10 text-muted-foreground/30" />
+                <p className="text-sm font-semibold text-foreground">
+                  Sign in to access your saved creators
+                </p>
+                <p className="text-xs">
+                  Save creators across visits and sync your shortlists straight into Business Suite.
+                </p>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setOpen(false);
+                    openLoginModal({
+                      initialPortal: "business",
+                      reason: "Sign in to view and manage your saved creator shortlist.",
+                    });
+                  }}
+                >
+                  Sign in to Continue
+                </Button>
+              </div>
+            ) : savedCreators.length === 0 ? (
+              <div className="space-y-3 py-12 text-center text-muted-foreground">
+                <Bookmark className="mx-auto mb-2 size-10 text-muted-foreground/30" />
+                <p className="text-sm font-medium text-foreground">Your saved list is empty.</p>
+                <p className="text-xs">
                   Bookmark creators on discover or profile pages to save them here.
                 </p>
+                <Button size="sm" variant="outline" asChild onClick={() => setOpen(false)}>
+                  <Link to="/discover">Discover creators</Link>
+                </Button>
               </div>
             ) : (
-              savedList.map((c) => (
+              savedCreators.map((c) => (
                 <div
                   key={c.slug}
                   className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex min-w-0 items-center gap-3">
                     <CreatorPortrait creator={c} className="size-11 shrink-0 rounded-full" />
                     <div className="min-w-0">
                       <Link
                         to="/creator/$slug"
                         params={{ slug: c.slug }}
                         onClick={() => setOpen(false)}
-                        className="font-bold text-sm block truncate hover:text-brand"
+                        className="block truncate text-sm font-bold hover:text-brand"
                       >
                         {c.name}
                       </Link>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {c.category} · {c.city || "Kerala"} · {c.followersLabel}
+                      <p className="truncate text-xs text-muted-foreground">
+                        {[c.category, c.city || c.location?.city, c.followersLabel]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
                     </div>
                   </div>
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => handleRemove(c.slug)}
-                    className="text-xs text-muted-foreground hover:text-destructive"
+                    disabled={removingSlug === c.slug}
+                    onClick={() => void handleRemove(c)}
+                    className="shrink-0 text-xs text-muted-foreground hover:text-destructive"
                   >
-                    Remove
+                    {removingSlug === c.slug ? "Removing..." : "Remove"}
                   </Button>
                 </div>
               ))
@@ -230,13 +256,19 @@ export function SavedCreatorsDrawer() {
           </div>
         </div>
 
-        {savedList.length > 0 && (
-          <div className="border-t border-border pt-4 mt-4 space-y-2">
-            <Button className="w-full" asChild>
-              <a href={`${BUSINESS_HUB_URL}/campaigns/new`}>Post Campaign for Saved Creators</a>
+        {isAuthenticated && savedCreators.length > 0 && (
+          <div className="mt-4 space-y-2 border-t border-border pt-4">
+            <Button
+              className="w-full"
+              onClick={() => {
+                setOpen(false);
+                void openTargetPortalWithSSO("business", "/campaigns/new");
+              }}
+            >
+              Post Campaign for Saved Creators
             </Button>
             <p className="text-center text-[11px] text-muted-foreground">
-              Sign into Business Hub to dispatch campaign invitations to all saved creators.
+              Automatically opens Business Suite with your synced shortlist.
             </p>
           </div>
         )}
@@ -248,25 +280,33 @@ export function SavedCreatorsDrawer() {
 export function Navbar() {
   const [open, setOpen] = useState(false);
   const { isDark, toggleTheme } = useThemeMode();
+  const { user, isAuthenticated, openLoginModal, logout, openTargetPortalWithSSO } =
+    useMarketplaceAuth();
+  const portalTarget: "creator" | "business" = user?.role === "BUSINESS" ? "business" : "creator";
+  const portalLabel = user?.role === "BUSINESS" ? "Business Suite" : "Creator Hub";
+
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-xl">
-      <div className="page-shell flex h-16 items-center justify-between gap-2 sm:h-18 sm:gap-4">
+      <div className="mx-auto flex h-16 w-full max-w-[84rem] items-center justify-between gap-2 px-4 sm:h-18 sm:px-6">
         <div className="min-w-0 shrink-0">
           <Brand />
         </div>
-        <nav className="hidden min-w-0 items-center justify-center gap-1 xl:flex">
+        <nav
+          aria-label="Primary navigation"
+          className="hidden min-w-0 items-center justify-center gap-0.5 xl:flex"
+        >
           {nav.map((x) => (
             <Link
               key={x.to}
               to={x.to}
               activeProps={{ className: "bg-secondary text-foreground" }}
-              className="whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+              className="whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-semibold text-muted-foreground transition hover:bg-secondary hover:text-foreground 2xl:px-3.5 2xl:text-sm"
             >
               {x.label}
             </Link>
           ))}
         </nav>
-        <div className="hidden shrink-0 items-center gap-2 xl:flex">
+        <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
           <Button
             type="button"
             variant="ghost"
@@ -278,15 +318,63 @@ export function Navbar() {
             {isDark ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4" />}
           </Button>
           <SavedCreatorsDrawer />
-          <Button variant="ghost" size="sm" className="whitespace-nowrap" asChild>
-            <a href={`${CREATOR_HUB_URL}/login`}>Log in</a>
-          </Button>
-          <Button variant="outline" size="sm" className="whitespace-nowrap" asChild>
-            <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
-          </Button>
-          <Button size="sm" className="whitespace-nowrap" asChild>
-            <Link to="/for-businesses">For Business</Link>
-          </Button>
+          {isAuthenticated && user ? (
+            <>
+              <div className="flex items-center gap-2 rounded-full border border-border bg-secondary/50 py-1 pl-1.5 pr-2.5">
+                <img
+                  src={
+                    user.avatar_url ||
+                    `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`
+                  }
+                  alt={user.display_name}
+                  loading="lazy"
+                  onError={(e) => {
+                    const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`;
+                    if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                  }}
+                  className="size-6 rounded-full object-cover"
+                />
+                <span className="max-w-28 truncate text-xs font-bold">{user.display_name}</span>
+              </div>
+              {user.role !== "STAFF" && user.role !== "SUPER_ADMIN" && (
+                <Button
+                  size="sm"
+                  className="whitespace-nowrap px-3"
+                  onClick={() => void openTargetPortalWithSSO(portalTarget, "/")}
+                >
+                  Open {portalLabel}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={logout}
+                title="Sign out"
+                aria-label="Sign out"
+              >
+                <LogOut className="size-4" />
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="whitespace-nowrap px-2.5"
+                onClick={() => openLoginModal({ initialPortal: "business" })}
+              >
+                Log in
+              </Button>
+              <Button variant="outline" size="sm" className="whitespace-nowrap px-3" asChild>
+                <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
+              </Button>
+              <Button size="sm" className="whitespace-nowrap px-3.5" asChild>
+                <Link to="/for-businesses">For Business</Link>
+              </Button>
+            </>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1 xl:hidden sm:gap-1.5">
           <Button
@@ -302,21 +390,30 @@ export function Navbar() {
           <SavedCreatorsDrawer />
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-8 sm:size-9" aria-label="Open menu">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 sm:size-9"
+                aria-label="Open menu"
+              >
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent className="w-[88vw] max-w-sm border-l-border overflow-y-auto">
+            <SheetContent className="w-[88vw] max-w-sm overflow-y-auto border-l-border">
               <SheetHeader>
                 <SheetTitle>
                   <Brand />
                 </SheetTitle>
               </SheetHeader>
-              <nav className="mt-8 grid gap-1">
+              <nav aria-label="Mobile navigation" className="mt-8 grid gap-1">
                 {nav.map((x) => (
                   <Link
                     key={x.to}
                     to={x.to}
+                    activeProps={{
+                      "aria-current": "page",
+                      className: "text-brand",
+                    }}
                     onClick={() => setOpen(false)}
                     className="flex items-center justify-between border-b border-border py-3.5 text-base font-bold"
                   >
@@ -326,15 +423,65 @@ export function Navbar() {
                 ))}
               </nav>
               <div className="mt-6 grid gap-2.5">
-                <Button asChild onClick={() => setOpen(false)}>
-                  <Link to="/for-businesses">For Business</Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
-                </Button>
-                <Button variant="ghost" asChild>
-                  <a href={`${CREATOR_HUB_URL}/login`}>Log in</a>
-                </Button>
+                {isAuthenticated && user ? (
+                  <>
+                    <div className="flex items-center gap-2.5 rounded-lg border border-border bg-secondary/40 p-3">
+                      <img
+                        src={
+                          user.avatar_url ||
+                          `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`
+                        }
+                        alt={user.display_name}
+                        loading="lazy"
+                        onError={(e) => {
+                          const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user.display_name || user.email)}`;
+                          if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                        }}
+                        className="size-9 rounded-full object-cover"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold">{user.display_name}</p>
+                        <p className="text-[11px] text-muted-foreground">{user.role}</p>
+                      </div>
+                    </div>
+                    {user.role !== "STAFF" && user.role !== "SUPER_ADMIN" && (
+                      <Button
+                        onClick={() => {
+                          setOpen(false);
+                          void openTargetPortalWithSSO(portalTarget, "/");
+                        }}
+                      >
+                        Open {portalLabel}
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setOpen(false);
+                        logout();
+                      }}
+                    >
+                      <LogOut className="size-4" /> Sign out
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      onClick={() => {
+                        setOpen(false);
+                        openLoginModal({ initialPortal: "business" });
+                      }}
+                    >
+                      Log in (Creator / Business)
+                    </Button>
+                    <Button variant="outline" asChild>
+                      <a href={`${CREATOR_HUB_URL}/signup`}>Join as Influencer</a>
+                    </Button>
+                    <Button variant="ghost" asChild onClick={() => setOpen(false)}>
+                      <Link to="/for-businesses">For Business</Link>
+                    </Button>
+                  </>
+                )}
               </div>
             </SheetContent>
           </Sheet>
@@ -344,7 +491,37 @@ export function Navbar() {
   );
 }
 
+const SOCIAL_LINKS = [
+  { label: "Instagram", href: "https://www.instagram.com/influencerscom", Icon: Instagram },
+  { label: "YouTube", href: "https://www.youtube.com/@influencerscom", Icon: Youtube },
+  { label: "Facebook", href: "https://www.facebook.com/influencerscom", Icon: Facebook },
+  { label: "LinkedIn", href: "https://www.linkedin.com/company/influencerscom", Icon: Linkedin },
+] as const;
+
+const POLICY_DOCS = {
+  privacy: {
+    title: "Privacy Policy",
+    summary: "How Influencers.com handles creator, brand, and visitor data.",
+    body: "We collect only the profile details, analytics signals, and inquiry messages needed to connect creators and businesses. Saved shortlists and collaboration proposals are stored securely on your account, and we never sell personal contact information to third parties.",
+  },
+  terms: {
+    title: "Terms of Service",
+    summary: "Terms governing use of the Influencers.com public marketplace.",
+    body: "Creators and businesses are responsible for accurate profile metrics, campaign briefs, and deliverable agreements. All collaborations initiated through the marketplace must follow applicable advertising disclosure laws and fair-dealing standards.",
+  },
+  guidelines: {
+    title: "Community Guidelines",
+    summary: "Standards for authentic creator and brand collaborations.",
+    body: "Publish genuine portfolio work, represent audience metrics honestly, and keep collaboration communications respectful and professional. Misleading engagement claims, spam inquiries, or off-platform circumvention violate community standards.",
+  },
+} as const;
+
+type PolicyDocKey = keyof typeof POLICY_DOCS;
+
 export function Footer() {
+  const [policyOpen, setPolicyOpen] = useState<PolicyDocKey | null>(null);
+  const activePolicy = policyOpen ? POLICY_DOCS[policyOpen] : null;
+
   return (
     <footer className="mt-20 border-t border-border bg-ink text-white">
       <div className="page-shell grid gap-10 py-14 md:grid-cols-[1.5fr_1fr_1fr]">
@@ -355,9 +532,17 @@ export function Footer() {
             the world.
           </p>
           <div className="mt-5 flex gap-2">
-            {[Instagram, Youtube, Facebook, Linkedin].map((I, i) => (
-              <Button key={i} variant="footer" size="icon" aria-label="Social channel">
-                <I />
+            {SOCIAL_LINKS.map(({ label, href, Icon }) => (
+              <Button
+                key={label}
+                variant="footer"
+                size="icon"
+                asChild
+                aria-label={`Influencers.com on ${label}`}
+              >
+                <a href={href} target="_blank" rel="noopener noreferrer">
+                  <Icon />
+                </a>
               </Button>
             ))}
           </div>
@@ -385,17 +570,57 @@ export function Footer() {
             <br />
             and creators in any city, worldwide.
           </p>
-          <p className="mt-4 text-xs text-white/45">
+          <p className="mt-4 text-xs text-white/70">
             Connecting brands with verified local and global creator voices.
           </p>
         </div>
       </div>
       <div className="border-t border-white/10">
-        <div className="page-shell flex flex-col gap-2 py-5 text-xs text-white/45 sm:flex-row sm:justify-between">
+        <div className="page-shell flex flex-col gap-2 py-5 text-xs text-white/70 sm:flex-row sm:justify-between">
           <span>© 2026 Influencers.com</span>
-          <span>Privacy · Terms · Community guidelines</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPolicyOpen("privacy")}
+              className="transition hover:text-white hover:underline underline-offset-4"
+            >
+              Privacy
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setPolicyOpen("terms")}
+              className="transition hover:text-white hover:underline underline-offset-4"
+            >
+              Terms
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setPolicyOpen("guidelines")}
+              className="transition hover:text-white hover:underline underline-offset-4"
+            >
+              Community guidelines
+            </button>
+          </div>
         </div>
       </div>
+
+      <Dialog open={Boolean(activePolicy)} onOpenChange={(open) => !open && setPolicyOpen(null)}>
+        <DialogContent className="max-w-lg">
+          {activePolicy && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="font-display text-xl font-bold">
+                  {activePolicy.title}
+                </DialogTitle>
+                <DialogDescription>{activePolicy.summary}</DialogDescription>
+              </DialogHeader>
+              <p className="text-sm leading-6 text-muted-foreground">{activePolicy.body}</p>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </footer>
   );
 }
@@ -403,8 +628,14 @@ export function Footer() {
 export function Layout({ children }: { children: ReactNode }) {
   return (
     <>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[1200] focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-foreground focus:shadow-elevated focus:ring-2 focus:ring-ring"
+      >
+        Skip to content
+      </a>
       <Navbar />
-      <main>{children}</main>
+      <main id="main-content">{children}</main>
       <Footer />
     </>
   );
@@ -419,15 +650,23 @@ export function CreatorPortrait({
   className?: string;
   priority?: boolean;
 }) {
-  const photo = creator.photo_url || creator.sprite;
-  if (photo) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const photo = creator.photo_url;
+  const cityText = creator.city || creator.location?.city || "";
+  const ariaLabel = `${creator.name}, ${creator.category} creator${cityText ? ` in ${cityText}` : ""}`;
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photo]);
+
+  if (photo && !imgFailed) {
     return (
-      <div
-        role="img"
-        aria-label={`${creator.name}, ${creator.category} creator in ${creator.city || "Kerala"}`}
-        data-priority={priority || undefined}
-        className={cn("overflow-hidden bg-muted bg-cover bg-center", className)}
-        style={{ backgroundImage: `url(${photo})` }}
+      <img
+        src={photo}
+        alt={ariaLabel}
+        loading={priority ? "eager" : "lazy"}
+        onError={() => setImgFailed(true)}
+        className={cn("overflow-hidden bg-muted object-cover", className)}
       />
     );
   }
@@ -435,7 +674,7 @@ export function CreatorPortrait({
     return (
       <div
         role="img"
-        aria-label={`${creator.name}, ${creator.category} creator in ${creator.city || "Kerala"}`}
+        aria-label={ariaLabel}
         data-priority={priority || undefined}
         className={cn("overflow-hidden bg-muted bg-no-repeat", className)}
         style={{
@@ -458,14 +697,14 @@ export function CreatorPortrait({
   return (
     <div
       role="img"
-      aria-label={`${creator.name}, ${creator.category} creator in ${creator.city || "Kerala"}`}
+      aria-label={ariaLabel}
       data-priority={priority || undefined}
       className={cn(
         "overflow-hidden bg-brand-soft/90 flex items-center justify-center font-display font-bold text-brand select-none",
         className,
       )}
     >
-      <span className="text-xl tracking-wider">{initials}</span>
+      <span className="text-base tracking-wider">{initials}</span>
     </div>
   );
 }
@@ -490,27 +729,23 @@ function PlatformIcon({ name }: { name: string }) {
 }
 
 export function CreatorCard({ creator, compact = false }: { creator: Creator; compact?: boolean }) {
-  const [saved, setSaved] = useState(() => {
-    return getSavedCreators().some((c) => c.slug === creator.slug);
-  });
-
-  useEffect(() => {
-    const sync = () => setSaved(getSavedCreators().some((c) => c.slug === creator.slug));
-    window.addEventListener(SAVED_EVENT, sync);
-    return () => window.removeEventListener(SAVED_EVENT, sync);
-  }, [creator.slug]);
+  const { isAuthenticated, savedCreatorSlugs, toggleSaveCreator } = useMarketplaceAuth();
+  const cleanSlug = (creator.handle || creator.slug || "").replace(/^@/, "").toLowerCase();
+  const saved = isAuthenticated && savedCreatorSlugs.has(cleanSlug);
+  const cardLocation = [
+    creator.city || creator.location?.city,
+    creator.location?.countryCode || creator.country,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const handleToggleSave = () => {
-    const isNowSaved = toggleSavedCreator(creator);
-    setSaved(isNowSaved);
-    toast.success(
-      isNowSaved ? `Saved ${creator.name} to shortlist` : `Removed ${creator.name} from saved`,
-    );
+    void toggleSaveCreator(creator);
   };
 
   if (compact)
     return (
-      <article className="group grid grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-4 border-b border-border py-4">
+      <article className="group grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 border-b border-border py-4 sm:grid-cols-[88px_minmax(0,1fr)_auto] sm:gap-4">
         <CreatorPortrait creator={creator} className="aspect-square rounded-lg" />
         <div className="min-w-0">
           <Link
@@ -518,15 +753,12 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
             params={{ slug: creator.slug }}
             className="flex items-center gap-1 font-display text-lg font-bold hover:text-brand"
           >
-            {creator.name}
-            {creator.verified && (
-              <BadgeCheck className="size-4 fill-brand text-primary-foreground" />
-            )}
+            <span className="truncate">{creator.name}</span>
+            {creator.verified && <BadgeCheck className="size-4 shrink-0 fill-brand text-white" />}
           </Link>
           <p className="mt-1 truncate text-sm text-muted-foreground">
-            {creator.category} · {creator.city || creator.location?.city || "Kerala"},{" "}
-            {creator.location?.countryCode || creator.country || "IN"} · {creator.followersLabel}{" "}
-            followers · {creator.engagement}% engagement
+            {[creator.category, cardLocation].filter(Boolean).join(" · ")} ·{" "}
+            {creator.followersLabel} followers · {creator.engagement}% engagement
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -558,20 +790,17 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
         >
           <Bookmark className={cn("size-4", saved && "fill-brand text-brand")} />
         </button>
-        <div className="absolute inset-x-4 bottom-4 flex items-end justify-between text-primary-foreground">
-          <div>
+        <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-2 text-white">
+          <div className="min-w-0">
             <div className="flex items-center gap-1">
-              <h3 className="font-display text-xl font-bold">{creator.name}</h3>
-              {creator.verified && (
-                <BadgeCheck className="size-4 fill-brand text-primary-foreground" />
-              )}
+              <h3 className="truncate font-display text-xl font-bold">{creator.name}</h3>
+              {creator.verified && <BadgeCheck className="size-4 shrink-0 fill-brand text-white" />}
             </div>
-            <p className="text-xs text-primary-foreground/80">
-              {creator.category} · {creator.city || creator.location?.city || "Kerala"},{" "}
-              {creator.location?.countryCode || creator.country || "IN"}
+            <p className="truncate text-xs text-white/80">
+              {[creator.category, cardLocation].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <div className="flex">
+          <div className="flex shrink-0">
             {creator.platforms.slice(0, 2).map((p) => (
               <PlatformIcon key={p} name={p} />
             ))}
@@ -602,7 +831,7 @@ export function CreatorCard({ creator, compact = false }: { creator: Creator; co
   );
 }
 export function CreatorGrid({
-  items = creators,
+  items = [],
   compact = false,
 }: {
   items?: Creator[];
@@ -624,38 +853,66 @@ export function SearchBar({ large = false }: { large?: boolean }) {
   const [location, setLocation] = useState("");
   const [focused, setFocused] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
+  const [featuredCreators, setFeaturedCreators] = useState<Creator[]>([]);
   const [liveSuggestions, setLiveSuggestions] = useState<Creator[]>([]);
-  const [categoryList, setCategoryList] = useState<{ name: string; slug: string }[]>(categories);
+  const [searchingCreators, setSearchingCreators] = useState(false);
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+  const [locationList, setLocationList] = useState<Place[]>([]);
   const navigate = useNavigate();
   const q = query.toLowerCase().trim();
 
   useEffect(() => {
-    getMarketplaceCategories().then((cats) => {
-      if (cats && cats.length > 0) setCategoryList(cats);
-    });
+    let active = true;
+    getMarketplaceCategories()
+      .then((cats) => {
+        if (active && cats) setCategoryList(cats);
+      })
+      .catch(() => {});
+    getMarketplaceLocations()
+      .then((locs) => {
+        if (active && locs) setLocationList(locs);
+      })
+      .catch(() => {});
+    getMarketplaceCreators({ page_size: 3 })
+      .then((res) => {
+        if (active && res) setFeaturedCreators(res.slice(0, 3));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
     if (!q) {
       setLiveSuggestions([]);
+      setSearchingCreators(false);
       return;
     }
+    let active = true;
+    setSearchingCreators(true);
     const timer = setTimeout(() => {
-      getMarketplaceCreators({ q }).then((res) => {
-        if (res) setLiveSuggestions(res.slice(0, 5));
-      });
+      getMarketplaceCreators({ q })
+        .then((res) => {
+          if (active && res) setLiveSuggestions(res.slice(0, 5));
+        })
+        .catch(() => {
+          if (active) setLiveSuggestions([]);
+        })
+        .finally(() => {
+          if (active) setSearchingCreators(false);
+        });
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [q]);
 
   const suggestions = useMemo(() => {
-    if (q && liveSuggestions.length > 0) return liveSuggestions;
-    if (q)
-      return creators
-        .filter((c) => (c.name + c.category + c.city + c.country).toLowerCase().includes(q))
-        .slice(0, 4);
-    return creators.slice(0, 3);
-  }, [q, liveSuggestions]);
+    if (q) return liveSuggestions;
+    return featuredCreators;
+  }, [q, liveSuggestions, featuredCreators]);
   const catMatches = useMemo(
     () =>
       q
@@ -666,9 +923,9 @@ export function SearchBar({ large = false }: { large?: boolean }) {
   const placeMatches = useMemo(
     () =>
       q
-        ? places.filter((p) => placeLabel(p).toLowerCase().includes(q)).slice(0, 4)
-        : places.filter((p) => ["dubai", "london", "new-york", "kochi"].includes(p.id)),
-    [q],
+        ? locationList.filter((p) => placeLabel(p).toLowerCase().includes(q)).slice(0, 4)
+        : locationList.slice(0, 4),
+    [q, locationList],
   );
   const go = (search: Partial<DiscoverSearch>) =>
     navigate({ to: "/discover", search: { ...emptyDiscover, ...search } });
@@ -728,44 +985,60 @@ export function SearchBar({ large = false }: { large?: boolean }) {
             <small>Location</small>
             <select value={location} onChange={(e) => setLocation(e.target.value)}>
               <option value="">Anywhere</option>
-              {places.map((p) => (
+              {locationList.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.city}, {p.countryCode}
+                  {[p.city, p.countryCode].filter(Boolean).join(", ")}
                 </option>
               ))}
             </select>
           </span>
         </label>
-        <Button size={large ? "lg" : "default"} onClick={submit}>
+        <Button
+          size={large ? "lg" : "default"}
+          className={cn(large && "px-3.5 sm:px-8")}
+          onClick={submit}
+        >
           <Search />
           <span className="hidden sm:inline">Discover</span>
         </Button>
       </div>
       {focused && (
-        <div className="absolute inset-x-0 top-[calc(100%+8px)] z-[1100] grid gap-1 rounded-lg border border-border bg-background p-2 text-foreground shadow-elevated sm:grid-cols-2">
+        <div className="absolute inset-x-0 top-[calc(100%+8px)] z-[1100] grid max-h-[65dvh] gap-1 overflow-y-auto rounded-lg border border-border bg-background p-2 text-foreground shadow-elevated sm:grid-cols-2">
           <div>
             <p className="px-3 py-2 text-xs font-bold uppercase text-muted-foreground">
               {query ? "Creators" : "Popular creators"}
             </p>
-            {(query ? suggestions : creators.slice(0, 3)).map((c) => (
-              <Link
-                key={c.slug}
-                to="/creator/$slug"
-                params={{ slug: c.slug }}
-                className="flex items-center gap-3 rounded-md p-2 hover:bg-secondary"
-              >
-                <CreatorPortrait creator={c} className="size-10 shrink-0 rounded-full" />
-                <span className="min-w-0">
-                  <strong className="block truncate text-sm">{c.name}</strong>
-                  <small className="text-muted-foreground">
-                    {c.category} · {c.city || c.location?.city || "Kerala"},{" "}
-                    {c.location?.countryCode || c.country || "IN"}
-                  </small>
-                </span>
-              </Link>
-            ))}
-            {query && !suggestions.length && (
+            {suggestions.map((c) => {
+              const locText = [c.city || c.location?.city, c.location?.countryCode || c.country]
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <Link
+                  key={c.slug}
+                  to="/creator/$slug"
+                  params={{ slug: c.slug }}
+                  className="flex items-center gap-3 rounded-md p-2 hover:bg-secondary"
+                >
+                  <CreatorPortrait creator={c} className="size-10 shrink-0 rounded-full" />
+                  <span className="min-w-0">
+                    <strong className="block truncate text-sm">{c.name}</strong>
+                    <small className="block truncate text-muted-foreground">
+                      {[c.category, locText].filter(Boolean).join(" · ")}
+                    </small>
+                  </span>
+                </Link>
+              );
+            })}
+            {query && searchingCreators && (
+              <p className="px-3 py-2 text-sm text-muted-foreground">Searching creators...</p>
+            )}
+            {query && !searchingCreators && !suggestions.length && (
               <p className="px-3 py-2 text-sm text-muted-foreground">No creators match yet</p>
+            )}
+            {!query && !suggestions.length && (
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                Type a name, niche, or city to search
+              </p>
             )}
           </div>
           <div>
@@ -776,10 +1049,13 @@ export function SearchBar({ large = false }: { large?: boolean }) {
                 onMouseDown={() => go({ location: p.id })}
                 className="flex w-full items-center gap-2 rounded-md p-2 text-left text-sm hover:bg-secondary"
               >
-                <MapPin className="size-4 text-brand" />
+                <MapPin className="size-4 shrink-0 text-brand" />
                 <span className="truncate">{placeLabel(p)}</span>
               </button>
             ))}
+            {!placeMatches.length && (
+              <p className="px-3 py-2 text-xs text-muted-foreground">No matching locations</p>
+            )}
             <p className="px-3 pb-1 pt-3 text-xs font-bold uppercase text-muted-foreground">
               Categories
             </p>
@@ -793,6 +1069,9 @@ export function SearchBar({ large = false }: { large?: boolean }) {
                   {c.name}
                 </button>
               ))}
+              {!catMatches.length && (
+                <span className="px-1 text-xs text-muted-foreground">No matching categories</span>
+              )}
             </div>
             {!query && recent.length > 0 && (
               <>
@@ -824,33 +1103,78 @@ export function SearchBar({ large = false }: { large?: boolean }) {
 export function LocationSearch({
   value,
   onChange,
+  onSelectPlace,
+  locations: externalLocations,
   placeholder = "Search any city or country",
+  inputId,
 }: {
   value: string;
   onChange: (id: string) => void;
+  onSelectPlace?: (place: Place | null) => void;
+  locations?: Place[];
   placeholder?: string;
+  inputId?: string;
 }) {
-  const [placeList, setPlaceList] = useState<Place[]>(places);
+  const [placeList, setPlaceList] = useState<Place[]>(externalLocations ?? []);
+  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
+  const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
-  const selected =
-    placeList.find((p) => p.id === value || p.city.toLowerCase() === value.toLowerCase()) ||
-    places.find((p) => p.id === value);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const listboxId = useId();
 
   useEffect(() => {
-    if (!text.trim()) {
-      getMarketplaceLocations().then((res) => {
-        if (res && res.length > 0) setPlaceList(res);
-      });
-      return;
+    if (externalLocations && externalLocations.length > 0 && !text.trim()) {
+      setPlaceList(externalLocations);
     }
+  }, [externalLocations, text]);
+
+  const selected =
+    (selectedPlace &&
+    (selectedPlace.id === value || selectedPlace.city.toLowerCase() === value.toLowerCase())
+      ? selectedPlace
+      : undefined) ||
+    placeList.find((p) => p.id === value || p.city.toLowerCase() === value.toLowerCase()) ||
+    externalLocations?.find((p) => p.id === value || p.city.toLowerCase() === value.toLowerCase());
+
+  useEffect(() => {
+    let active = true;
+    const trimmed = text.trim();
+    if (!trimmed) {
+      if (externalLocations && externalLocations.length > 0) {
+        setPlaceList(externalLocations);
+        return;
+      }
+      setLoading(true);
+      getMarketplaceLocations()
+        .then((res) => {
+          if (active) setPlaceList(res || []);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoading(true);
     const timer = setTimeout(() => {
-      getMarketplaceLocations(text.trim()).then((res) => {
-        if (res && res.length > 0) setPlaceList(res);
-      });
+      getMarketplaceLocations(trimmed)
+        .then((res) => {
+          if (active) setPlaceList(res || []);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoading(false);
+        });
     }, 250);
-    return () => clearTimeout(timer);
-  }, [text]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [text, externalLocations]);
 
   const matches = placeList
     .filter(
@@ -859,26 +1183,78 @@ export function LocationSearch({
         (p.district ?? "").toLowerCase().includes(text.toLowerCase()),
     )
     .slice(0, 8);
+
+  const selectOption = (p: Place) => {
+    setSelectedPlace(p);
+    onSelectPlace?.(p);
+    onChange(p.id);
+    setOpen(false);
+    setActiveIndex(-1);
+  };
+
   return (
     <div className="relative">
       <div className="field flex items-center gap-2">
         <MapPin className="size-4 shrink-0 text-brand" />
         <input
+          id={inputId}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            open && activeIndex >= 0 && matches[activeIndex]
+              ? `${listboxId}-opt-${matches[activeIndex].id}`
+              : undefined
+          }
           className="w-full min-w-0 bg-transparent outline-none"
           value={open ? text : selected ? placeLabel(selected) : text}
           onFocus={() => {
             setOpen(true);
+            setActiveIndex(-1);
             setText("");
           }}
           onBlur={() => setTimeout(() => setOpen(false), 200)}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
+          onKeyDown={(e) => {
+            if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              setOpen(true);
+              return;
+            }
+            if (!open) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setActiveIndex((prev) => (matches.length ? (prev + 1) % matches.length : -1));
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setActiveIndex((prev) =>
+                matches.length ? (prev <= 0 ? matches.length - 1 : prev - 1) : -1,
+              );
+            } else if (e.key === "Enter" && activeIndex >= 0 && matches[activeIndex]) {
+              e.preventDefault();
+              selectOption(matches[activeIndex]);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              setOpen(false);
+              setActiveIndex(-1);
+            }
+          }}
           placeholder={placeholder}
           aria-label="Search location"
         />
-        {selected && (
+        {(selected || value) && (
           <button
-            onClick={() => onChange("")}
-            className="text-xs font-bold text-muted-foreground hover:text-brand"
+            type="button"
+            onClick={() => {
+              setSelectedPlace(null);
+              onSelectPlace?.(null);
+              onChange("");
+            }}
+            className="grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-muted-foreground hover:bg-secondary hover:text-brand"
             aria-label="Clear location"
           >
             ✕
@@ -886,15 +1262,24 @@ export function LocationSearch({
         )}
       </div>
       {open && (
-        <div className="absolute inset-x-0 top-[calc(100%+4px)] z-[1100] max-h-64 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-elevated">
-          {matches.map((p) => (
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label="Matching locations"
+          className="absolute inset-x-0 top-[calc(100%+4px)] z-[1100] max-h-64 overflow-y-auto rounded-lg border border-border bg-background p-1 shadow-elevated"
+        >
+          {matches.map((p, idx) => (
             <button
               key={p.id}
-              onMouseDown={() => {
-                onChange(p.id);
-                setOpen(false);
-              }}
-              className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-secondary"
+              id={`${listboxId}-opt-${p.id}`}
+              type="button"
+              role="option"
+              aria-selected={idx === activeIndex}
+              onMouseDown={() => selectOption(p)}
+              className={cn(
+                "block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-secondary",
+                idx === activeIndex && "bg-secondary",
+              )}
             >
               <strong className="block">{p.city}</strong>
               <small className="text-muted-foreground">
@@ -905,7 +1290,9 @@ export function LocationSearch({
             </button>
           ))}
           {!matches.length && (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No matching locations found</p>
+            <p className="px-3 py-2 text-sm text-muted-foreground">
+              {loading ? "Searching locations..." : "No matching locations found"}
+            </p>
           )}
         </div>
       )}
@@ -946,7 +1333,7 @@ export function SectionHeading({
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-7 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+    <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h2 className="font-display text-3xl font-extrabold tracking-normal sm:text-4xl">
@@ -986,25 +1373,25 @@ export function CampaignCard({ campaign }: { campaign: Campaign }) {
             {campaign.description}
           </p>
           <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
-            <span className="flex items-center gap-2">
-              <MapPin />
-              {campaignLocation(campaign)}
+            <span className="flex min-w-0 items-center gap-2">
+              <MapPin className="size-4 shrink-0" />
+              <span className="truncate">{campaignLocation(campaign)}</span>
             </span>
-            <span className="flex items-center gap-2">
-              <CircleDollarSign />
-              {campaignBudget(campaign)}
+            <span className="flex min-w-0 items-center gap-2">
+              <CircleDollarSign className="size-4 shrink-0" />
+              <span className="truncate">{campaignBudget(campaign)}</span>
             </span>
-            <span className="flex items-center gap-2">
-              <Film />
-              {campaign.deliverables}
+            <span className="flex min-w-0 items-center gap-2">
+              <Film className="size-4 shrink-0" />
+              <span className="truncate">{campaign.deliverables}</span>
             </span>
-            <span className="flex items-center gap-2">
-              <Clock3 />
-              {campaign.deadline}
+            <span className="flex min-w-0 items-center gap-2">
+              <Clock3 className="size-4 shrink-0" />
+              <span className="truncate">{campaign.deadline}</span>
             </span>
           </div>
         </div>
-        <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
           <span className="flex items-center gap-2 text-xs text-muted-foreground">
             <Users className="size-4" />
             {campaign.creators} creators needed
@@ -1047,63 +1434,127 @@ export function FilterPanel({
   setSearch,
   filters,
   setFilters,
+  locations: externalLocations,
+  selectedPlace: externalSelectedPlace,
+  onSelectPlace,
 }: {
   search: DiscoverSearch;
   setSearch: (p: Partial<DiscoverSearch>) => void;
   filters: Filters;
   setFilters: (f: Filters) => void;
+  locations?: Place[];
+  selectedPlace?: Place | null;
+  onSelectPlace?: (place: Place | null) => void;
 }) {
-  const place: Place | undefined = places.find((p) => p.id === search.location);
-  const [categoryList, setCategoryList] = useState<{ name: string; slug: string }[]>(categories);
+  const filterId = useId();
+  const [localLocations, setLocalLocations] = useState<Place[]>([]);
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+
   useEffect(() => {
-    getMarketplaceCategories().then((cats) => {
-      if (cats && cats.length > 0) setCategoryList(cats);
+    let active = true;
+    getMarketplaceCategories()
+      .then((cats) => {
+        if (active && cats) setCategoryList(cats);
+      })
+      .catch(() => {});
+    if (!externalLocations) {
+      getMarketplaceLocations()
+        .then((locs) => {
+          if (active && locs) setLocalLocations(locs);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [externalLocations]);
+
+  const activeLocations = externalLocations ?? localLocations;
+  const place: Place | undefined =
+    (externalSelectedPlace &&
+    (externalSelectedPlace.id === search.location ||
+      externalSelectedPlace.city.toLowerCase() === search.location.toLowerCase())
+      ? externalSelectedPlace
+      : undefined) ||
+    activeLocations.find(
+      (p) => p.id === search.location || p.city.toLowerCase() === search.location.toLowerCase(),
+    );
+  const canUseRadius = Boolean(place && place.lat != null && place.lng != null);
+
+  const countryOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    activeLocations.forEach((p) => {
+      const code = p.countryCode || p.country;
+      const name = p.country || p.countryCode;
+      if (code && name && !seen.has(code)) {
+        seen.set(code, name);
+      }
     });
-  }, []);
+    return Array.from(seen.entries())
+      .map(([code, name]) => ({ code, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [activeLocations]);
+
   return (
     <div className="space-y-6">
       <div>
-        <label className="filter-label">Location</label>
+        <label htmlFor={`${filterId}-location`} className="filter-label">
+          Location
+        </label>
         <LocationSearch
+          inputId={`${filterId}-location`}
           value={search.location}
+          locations={activeLocations}
+          {...(onSelectPlace ? { onSelectPlace } : {})}
           onChange={(id) => setSearch({ location: id, radius: id ? search.radius : 0 })}
         />
       </div>
       <div>
-        <label className="filter-label">
+        <label htmlFor={`${filterId}-radius`} className="filter-label">
           Radius {search.radius ? `· ${search.radius} km` : "· exact city"}
         </label>
         <input
+          id={`${filterId}-radius`}
           type="range"
           min={0}
           max={500}
           step={25}
           value={search.radius}
-          disabled={!place}
+          disabled={!canUseRadius}
           onChange={(e) => setSearch({ radius: +e.target.value })}
           className="w-full accent-brand disabled:opacity-40"
           aria-label="Radius in kilometres"
         />
-        {!place && (
+        {!search.location ? (
           <p className="text-xs text-muted-foreground">Pick a location to search by radius</p>
-        )}
+        ) : !canUseRadius ? (
+          <p className="text-xs text-muted-foreground">Coordinates unavailable for radius search</p>
+        ) : null}
       </div>
       <div>
-        <label className="filter-label">Country</label>
+        <label htmlFor={`${filterId}-country`} className="filter-label">
+          Country
+        </label>
         <select
+          id={`${filterId}-country`}
           className="field"
           value={search.country}
           onChange={(e) => setSearch({ country: e.target.value })}
         >
           <option value="">All countries</option>
-          {countries.map((c) => (
-            <option key={c}>{c}</option>
+          {countryOptions.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
           ))}
         </select>
       </div>
       <div>
-        <label className="filter-label">Category</label>
+        <label htmlFor={`${filterId}-category`} className="filter-label">
+          Category
+        </label>
         <select
+          id={`${filterId}-category`}
           className="field"
           value={search.category}
           onChange={(e) => setSearch({ category: e.target.value })}
@@ -1117,40 +1568,51 @@ export function FilterPanel({
         </select>
       </div>
       <div>
-        <label className="filter-label">Social platform</label>
+        <p className="filter-label">Social platform</p>
         <div className="flex flex-wrap gap-2">
-          {platforms.map((x) => (
-            <button
-              key={x}
-              data-active={filters.platforms.includes(x)}
-              onClick={() => setFilters({ ...filters, platforms: toggle(filters.platforms, x) })}
-              className="filter-chip"
-            >
-              {x}
-            </button>
-          ))}
+          {platforms.map((x) => {
+            const active = filters.platforms.includes(x);
+            return (
+              <button
+                key={x}
+                type="button"
+                aria-pressed={active}
+                data-active={active}
+                onClick={() => setFilters({ ...filters, platforms: toggle(filters.platforms, x) })}
+                className="filter-chip"
+              >
+                {x}
+              </button>
+            );
+          })}
         </div>
       </div>
       <div>
-        <label className="filter-label">Language</label>
+        <p className="filter-label">Language</p>
         <div className="flex flex-wrap gap-2">
-          {languages.map((x) => (
-            <button
-              key={x}
-              data-active={filters.languages.includes(x)}
-              onClick={() => setFilters({ ...filters, languages: toggle(filters.languages, x) })}
-              className="filter-chip"
-            >
-              {x}
-            </button>
-          ))}
+          {languages.map((x) => {
+            const active = filters.languages.includes(x);
+            return (
+              <button
+                key={x}
+                type="button"
+                aria-pressed={active}
+                data-active={active}
+                onClick={() => setFilters({ ...filters, languages: toggle(filters.languages, x) })}
+                className="filter-chip"
+              >
+                {x}
+              </button>
+            );
+          })}
         </div>
       </div>
       <div>
-        <label className="filter-label">
+        <label htmlFor={`${filterId}-followers`} className="filter-label">
           Min followers · {filters.minFollowers ? `${filters.minFollowers}K+` : "Any"}
         </label>
         <input
+          id={`${filterId}-followers`}
           type="range"
           className="w-full accent-brand"
           min={0}
@@ -1162,10 +1624,11 @@ export function FilterPanel({
         />
       </div>
       <div>
-        <label className="filter-label">
+        <label htmlFor={`${filterId}-engagement`} className="filter-label">
           Min engagement · {filters.minEngagement ? `${filters.minEngagement}%+` : "Any"}
         </label>
         <input
+          id={`${filterId}-engagement`}
           type="range"
           className="w-full accent-brand"
           min={0}
@@ -1177,8 +1640,11 @@ export function FilterPanel({
         />
       </div>
       <div>
-        <label className="filter-label">Starting price</label>
+        <label htmlFor={`${filterId}-price`} className="filter-label">
+          Starting price
+        </label>
         <select
+          id={`${filterId}-price`}
           className="field"
           value={filters.maxPriceUSD}
           onChange={(e) => setFilters({ ...filters, maxPriceUSD: +e.target.value })}
@@ -1189,7 +1655,7 @@ export function FilterPanel({
           <option value={1500}>Up to ~$1,500</option>
         </select>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          Compared across currencies using demo rates
+          Filter by creator starting package rate
         </p>
       </div>
       <div className="space-y-3 border-t border-border pt-5 text-sm font-semibold">
@@ -1200,7 +1666,7 @@ export function FilterPanel({
             ["verified", "Verified creators"],
           ] as const
         ).map(([k, l]) => (
-          <label key={k} className="flex items-center justify-between">
+          <label key={k} className="flex min-h-9 cursor-pointer items-center justify-between py-1">
             {l}
             <input
               type="checkbox"
@@ -1215,25 +1681,81 @@ export function FilterPanel({
   );
 }
 
-export function EmptyState() {
+export function EmptyState({
+  title = "No creators found",
+  description = "Try widening your filters, increasing the radius or searching another location.",
+  action,
+}: {
+  title?: string;
+  description?: string;
+  action?: ReactNode;
+} = {}) {
   return (
     <div className="grid min-h-80 place-items-center rounded-lg border border-dashed border-border bg-secondary/40 p-8 text-center">
       <div>
         <div className="mx-auto grid size-14 place-items-center rounded-full bg-background text-muted-foreground">
           <Search />
         </div>
-        <h3 className="mt-4 font-display text-xl font-bold">No creators found</h3>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Try widening your filters, increasing the radius or searching another location.
-        </p>
+        <h3 className="mt-4 font-display text-xl font-bold">{title}</h3>
+        <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+        {action && <div className="mt-5 flex justify-center">{action}</div>}
       </div>
     </div>
   );
 }
-export function LoadingSkeleton() {
+export function LoadingSkeleton({
+  count = 3,
+  variant = "creator",
+}: {
+  count?: number;
+  variant?: "creator" | "category" | "campaign";
+} = {}) {
+  const items = Array.from({ length: count }, (_, idx) => idx);
+  if (variant === "category") {
+    return (
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {items.map((x) => (
+          <div
+            key={x}
+            className="flex min-h-52 flex-col justify-between rounded-lg border border-border p-6"
+          >
+            <div className="size-11 animate-pulse rounded-lg bg-muted" />
+            <div className="space-y-2.5 pt-8">
+              <div className="h-6 w-2/3 animate-pulse rounded bg-muted" />
+              <div className="h-4 w-full animate-pulse rounded bg-muted" />
+              <div className="h-4 w-1/3 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (variant === "campaign") {
+    return (
+      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {items.map((x) => (
+          <div key={x} className="space-y-4 rounded-lg border border-border p-5">
+            <div className="flex items-center justify-between">
+              <div className="size-11 animate-pulse rounded-lg bg-muted" />
+              <div className="h-6 w-16 animate-pulse rounded-full bg-muted" />
+            </div>
+            <div className="space-y-2">
+              <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+              <div className="h-5 w-4/5 animate-pulse rounded bg-muted" />
+              <div className="h-10 w-full animate-pulse rounded bg-muted" />
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <div className="h-4 animate-pulse rounded bg-muted" />
+              <div className="h-4 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      {[1, 2, 3].map((x) => (
+      {items.map((x) => (
         <div key={x} className="overflow-hidden rounded-lg border border-border">
           <div className="aspect-[4/4.5] animate-pulse bg-muted" />
           <div className="space-y-3 p-4">

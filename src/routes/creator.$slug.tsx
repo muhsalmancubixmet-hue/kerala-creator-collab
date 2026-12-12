@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import {
   BadgeCheck,
@@ -26,10 +26,8 @@ import {
   SectionHeading,
   pageMeta,
   emptyDiscover,
-  toggleSavedCreator,
-  getSavedCreators,
-  SAVED_EVENT,
 } from "@/components/marketplace";
+import { useMarketplaceAuth } from "@/lib/auth";
 import { formatMoney, placeLabel } from "@/data/marketplace";
 import type { Creator } from "@/types/marketplace";
 import {
@@ -58,7 +56,7 @@ export const Route = createFileRoute("/creator/$slug")({
   head: ({ loaderData }) =>
     pageMeta(
       loaderData
-        ? `${loaderData.name} — ${loaderData.category} Creator in ${loaderData.city}`
+        ? `${loaderData.name} — ${loaderData.category} Creator${loaderData.city ? ` in ${loaderData.city}` : ""}`
         : "Creator not found — Influencers.com",
       loaderData?.bio || "Explore creator profiles on Influencers.com.",
     ),
@@ -81,6 +79,7 @@ export const Route = createFileRoute("/creator/$slug")({
 
 function Profile() {
   const c = Route.useLoaderData();
+  const { user, savedCreatorSlugs, toggleSaveCreator, requireAuth } = useMarketplaceAuth();
   const [collabOpen, setCollabOpen] = useState(false);
   const [mediaKitOpen, setMediaKitOpen] = useState(false);
   const [requesterName, setRequesterName] = useState("");
@@ -90,18 +89,26 @@ function Profile() {
   const [selectedPrice, setSelectedPrice] = useState<number | null | undefined>();
   const [similar, setSimilar] = useState<Creator[]>([]);
   const [socialPosts, setSocialPosts] = useState<PublicSocialPost[]>([]);
-  const [saved, setSaved] = useState(() => getSavedCreators().some((x) => x.slug === c.slug));
-
-  useEffect(() => {
-    const sync = () => setSaved(getSavedCreators().some((x) => x.slug === c.slug));
-    window.addEventListener(SAVED_EVENT, sync);
-    return () => window.removeEventListener(SAVED_EVENT, sync);
-  }, [c.slug]);
+  const [previewItem, setPreviewItem] = useState<NonNullable<Creator["portfolio"]>[number] | null>(
+    null,
+  );
+  const [failedPortfolioIdx, setFailedPortfolioIdx] = useState<Set<number>>(() => new Set());
+  const mediaKitId = useId();
+  const cleanSlug = (c.handle || c.slug || "").replace(/^@/, "").toLowerCase();
+  const saved = savedCreatorSlugs.has(cleanSlug);
 
   const handleToggleSave = () => {
-    const isNowSaved = toggleSavedCreator(c);
-    setSaved(isNowSaved);
-    toast.success(isNowSaved ? `Saved ${c.name} to shortlist` : `Removed ${c.name} from saved`);
+    void toggleSaveCreator(c);
+  };
+
+  const handleOpenMediaKit = () => {
+    requireAuth("Sign in to request this creator's media kit & rate card.", () => {
+      if (user) {
+        setRequesterName((prev) => prev || user.display_name || "");
+        setRequesterEmail((prev) => prev || user.email || "");
+      }
+      setMediaKitOpen(true);
+    });
   };
 
   const handleMediaKitSubmit = async (e: React.FormEvent) => {
@@ -130,11 +137,15 @@ function Profile() {
 
   useEffect(() => {
     let active = true;
-    getMarketplaceCreators({ category: c.category }).then((res) => {
-      if (active && res) {
-        setSimilar(res.filter((x) => x.slug !== c.slug).slice(0, 3));
-      }
-    });
+    getMarketplaceCreators({ category: c.category })
+      .then((res) => {
+        if (active && res) {
+          setSimilar(res.filter((x) => x.slug !== c.slug).slice(0, 3));
+        }
+      })
+      .catch(() => {
+        if (active) setSimilar([]);
+      });
     getPublicCreatorPosts(c.slug)
       .then((res) => {
         if (active) setSocialPosts(res.results || []);
@@ -147,29 +158,73 @@ function Profile() {
     };
   }, [c.category, c.slug]);
 
-  const copy = () => {
-    navigator.clipboard?.writeText(window.location.href);
-    toast.success("Profile link copied");
+  const copy = async () => {
+    if (typeof window === "undefined") return;
+    try {
+      await navigator.clipboard?.writeText(window.location.href);
+      toast.success("Profile link copied");
+    } catch {
+      toast.error("Could not copy profile link");
+    }
   };
 
+  const shareProfile = async () => {
+    if (typeof window === "undefined") return;
+    const shareUrl = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${c.name} — Influencers.com`,
+          text: c.bio || `Check out ${c.name}'s creator profile on Influencers.com`,
+          url: shareUrl,
+        });
+        toast.success("Profile shared");
+        return;
+      }
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+    }
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("Profile link copied to clipboard");
+      } else {
+        toast.error("Unable to share profile link");
+      }
+    } catch {
+      toast.error("Could not copy profile link");
+    }
+  };
+
+  const locationSummary = c.location
+    ? placeLabel(c.location)
+    : [c.city, c.country].filter(Boolean).join(", ");
+  const basedIn = [c.city || c.location?.city, c.country || c.location?.country]
+    .filter(Boolean)
+    .join(", ");
+
   const handleOpenCollab = (serviceName?: string, price?: number | null) => {
-    setSelectedService(serviceName);
-    setSelectedPrice(price);
-    setCollabOpen(true);
+    requireAuth("Sign in to hire or collaborate with creators.", () => {
+      setSelectedService(serviceName);
+      setSelectedPrice(price);
+      setCollabOpen(true);
+    });
   };
 
   return (
     <Layout>
       <section className="border-b border-border">
         <div className="page-shell py-8">
-          <div className="mb-6 flex items-center gap-2 text-xs text-muted-foreground">
+          <div className="mb-6 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Link to="/discover" search={emptyDiscover}>
               Discover
             </Link>
-            <ChevronRight className="size-3" />
+            <ChevronRight className="size-3 shrink-0" />
             <span>{c.category}</span>
-            <ChevronRight className="size-3" />
-            <span>{c.name}</span>
+            <ChevronRight className="size-3 shrink-0" />
+            <span className="min-w-0 truncate">{c.name}</span>
           </div>
           <div className="grid gap-8 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[310px_minmax(0,1fr)]">
             <CreatorPortrait
@@ -181,23 +236,23 @@ function Profile() {
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h1 className="truncate font-display text-4xl font-extrabold sm:text-5xl">
+                    <h1 className="break-words font-display text-3xl font-extrabold sm:text-5xl">
                       {c.name}
                     </h1>
                     {c.verified && (
-                      <BadgeCheck className="size-6 shrink-0 fill-brand text-primary-foreground" />
+                      <BadgeCheck className="size-6 shrink-0 fill-brand text-white" />
                     )}
                   </div>
                   <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
-                    <MapPin className="size-4" />
-                    {c.category} creator · {placeLabel(c.location)}
+                    <MapPin className="size-4 shrink-0" />
+                    {c.category} creator{locationSummary ? ` · ${locationSummary}` : ""}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <Button
                     variant="outline"
                     size="icon"
-                    onClick={copy}
+                    onClick={() => void copy()}
                     aria-label="Copy profile link"
                   >
                     <Copy />
@@ -205,7 +260,7 @@ function Profile() {
                   <Button
                     variant="outline"
                     size="icon"
-                    onClick={() => toast.success("Profile ready to share")}
+                    onClick={() => void shareProfile()}
                     aria-label="Share profile"
                   >
                     <Share2 />
@@ -247,30 +302,27 @@ function Profile() {
                   : null}
               </div>
 
-              <div className="mt-7 grid grid-cols-2 divide-x divide-border border-y border-border py-4 text-center sm:grid-cols-3">
-                <div>
+              <div className="mt-7 grid grid-cols-2 border-y border-border py-4 text-center sm:grid-cols-3 sm:divide-x sm:divide-border">
+                <div className="border-r border-border pr-2 sm:border-r-0 sm:px-2">
                   <strong className="font-display text-2xl">{c.followersLabel || "0"}</strong>
                   <span className="block text-xs text-muted-foreground">Followers</span>
                 </div>
-                <div>
+                <div className="pl-2 sm:px-2">
                   <strong className="font-display text-2xl">
                     {c.engagement ? `${c.engagement}%` : "0.0%"}
                   </strong>
                   <span className="block text-xs text-muted-foreground">Engagement</span>
                 </div>
-                <div className="col-span-2 mt-3 sm:col-span-1 sm:mt-0">
-                  <strong className="font-display text-2xl">{c.topAudience || "Kerala"}</strong>
+                <div className="col-span-2 mt-3 border-t border-border pt-3 sm:col-span-1 sm:mt-0 sm:border-t-0 sm:px-2 sm:pt-0">
+                  <strong className="break-words font-display text-2xl">
+                    {c.topAudience || c.country || c.location?.country || "Worldwide"}
+                  </strong>
                   <span className="block text-xs text-muted-foreground">Primary Audience</span>
                 </div>
               </div>
 
               <div className="mt-5 rounded-lg bg-secondary/70 p-4 text-sm">
-                <strong>
-                  Based in{" "}
-                  {[c.city || c.location?.city, c.country || c.location?.country]
-                    .filter(Boolean)
-                    .join(", ") || "Kerala, India"}
-                </strong>
+                <strong>{basedIn ? `Based in ${basedIn}` : "Worldwide"}</strong>
                 <p className="mt-1 text-muted-foreground">
                   Available for:{" "}
                   {c.serviceLocations && c.serviceLocations.length > 0
@@ -327,39 +379,77 @@ function Profile() {
         />
         {c.portfolio && c.portfolio.length > 0 ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {c.portfolio.map((item, i) => (
-              <div
-                key={item.id || i}
-                className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-muted"
-              >
-                {item.media_url ? (
-                  <img
-                    src={item.media_url}
-                    alt={item.title || "Portfolio work"}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-secondary p-4 text-center text-xs text-muted-foreground font-medium">
-                    {item.title || "Showcase Item"}
-                  </div>
-                )}
-                {item.media_type === "VIDEO" && (
-                  <span className="absolute right-3 top-3 z-10 grid size-8 place-items-center rounded-full bg-ink/70 text-primary-foreground">
-                    <Play className="size-3 fill-current" />
-                  </span>
-                )}
-                {(item.title || item.brand_name) && (
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/80 via-ink/40 to-transparent p-3 text-primary-foreground">
-                    {item.brand_name && (
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-brand">
-                        {item.brand_name}
-                      </p>
-                    )}
-                    <h4 className="truncate text-sm font-bold">{item.title}</h4>
-                  </div>
-                )}
-              </div>
-            ))}
+            {c.portfolio.map((item, i) => {
+              const isVideo = item.media_type === "VIDEO";
+              const imgBroken = failedPortfolioIdx.has(i);
+              const content = (
+                <>
+                  {item.media_url && !imgBroken ? (
+                    isVideo ? (
+                      <video
+                        src={`${item.media_url}#t=0.5`}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <img
+                        src={item.media_url}
+                        alt={item.title || "Portfolio work"}
+                        loading="lazy"
+                        onError={() =>
+                          setFailedPortfolioIdx((prev) => {
+                            const next = new Set(prev);
+                            next.add(i);
+                            return next;
+                          })
+                        }
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    )
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-secondary p-4 text-center text-xs font-medium text-muted-foreground">
+                      {item.title || "Showcase Item"}
+                    </div>
+                  )}
+                  {isVideo && (
+                    <span className="absolute right-3 top-3 z-10 grid size-8 place-items-center rounded-full bg-ink/70 text-white">
+                      <Play className="size-3 fill-current" />
+                    </span>
+                  )}
+                  {(item.title || item.brand_name) && (
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/80 via-ink/40 to-transparent p-3 text-left text-white">
+                      {item.brand_name && (
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-brand">
+                          {item.brand_name}
+                        </p>
+                      )}
+                      <h4 className="truncate text-sm font-bold">{item.title}</h4>
+                    </div>
+                  )}
+                </>
+              );
+
+              return item.media_url ? (
+                <button
+                  key={item.id || i}
+                  type="button"
+                  onClick={() => setPreviewItem(item)}
+                  aria-label={`Preview ${item.title || (isVideo ? "video" : "portfolio item")}`}
+                  className="group relative aspect-square w-full overflow-hidden rounded-lg border border-border bg-muted text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {content}
+                </button>
+              ) : (
+                <div
+                  key={item.id || i}
+                  className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-muted"
+                >
+                  {content}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="rounded-lg border border-dashed border-border p-12 text-center text-muted-foreground">
@@ -376,7 +466,7 @@ function Profile() {
         <div className="page-shell">
           <SectionHeading eyebrow="Work together" title="Services" />
           {c.services && c.services.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {c.services.map((s) => (
                 <article key={s.name} className="rounded-lg border border-border bg-background p-6">
                   <Film className="text-brand" />
@@ -384,7 +474,7 @@ function Profile() {
                   <p className="mt-2 min-h-12 text-sm leading-6 text-muted-foreground">
                     {s.description || "Custom deliverable package."}
                   </p>
-                  <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
                     <strong className="text-sm">
                       {s.price == null
                         ? "Contact for price"
@@ -431,7 +521,7 @@ function Profile() {
                 {c.collaborations.map((x) => (
                   <div
                     key={x}
-                    className="grid min-h-24 place-items-center rounded-lg border border-border bg-card p-3 text-center font-display font-bold"
+                    className="grid min-h-24 place-items-center break-words rounded-lg border border-border bg-card p-3 text-center font-display font-bold"
                   >
                     {x}
                   </div>
@@ -464,14 +554,14 @@ function Profile() {
       )}
 
       <section className="page-shell">
-        <div className="flex flex-col items-start justify-between gap-5 rounded-xl bg-ink p-8 text-primary-foreground sm:flex-row sm:items-center sm:p-10">
+        <div className="flex flex-col items-start justify-between gap-5 rounded-xl bg-ink p-8 text-white sm:flex-row sm:items-center sm:p-10">
           <div>
             <h2 className="font-display text-3xl font-extrabold">Want the full numbers?</h2>
-            <p className="mt-2 text-sm text-primary-foreground/60">
+            <p className="mt-2 text-sm text-white/75">
               Download {c.name}'s media kit for audience and campaign details.
             </p>
           </div>
-          <Button variant="secondary" onClick={() => setMediaKitOpen(true)}>
+          <Button variant="secondary" onClick={handleOpenMediaKit}>
             <Download /> Request Media Kit
           </Button>
         </div>
@@ -503,10 +593,14 @@ function Profile() {
 
           <form onSubmit={handleMediaKitSubmit} className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase text-muted-foreground">
+              <label
+                htmlFor={`${mediaKitId}-name`}
+                className="text-xs font-bold uppercase text-muted-foreground"
+              >
                 Your Name *
               </label>
               <input
+                id={`${mediaKitId}-name`}
                 required
                 className="field"
                 placeholder="Marketing Manager"
@@ -515,10 +609,14 @@ function Profile() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase text-muted-foreground">
+              <label
+                htmlFor={`${mediaKitId}-email`}
+                className="text-xs font-bold uppercase text-muted-foreground"
+              >
                 Work Email *
               </label>
               <input
+                id={`${mediaKitId}-email`}
                 required
                 type="email"
                 className="field"
@@ -536,6 +634,50 @@ function Profile() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Portfolio Lightbox Dialog */}
+      <Dialog open={Boolean(previewItem)} onOpenChange={(open) => !open && setPreviewItem(null)}>
+        <DialogContent className="max-w-3xl max-h-[90dvh] overflow-y-auto p-0">
+          {previewItem && (
+            <>
+              <div className="relative bg-black">
+                {previewItem.media_type === "VIDEO" ? (
+                  <video
+                    src={previewItem.media_url}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                ) : (
+                  <img
+                    src={previewItem.media_url}
+                    alt={previewItem.title || "Portfolio preview"}
+                    className="max-h-[70vh] w-full object-contain"
+                  />
+                )}
+              </div>
+              <div className="p-5">
+                <DialogHeader>
+                  {previewItem.brand_name && (
+                    <p className="text-xs font-bold uppercase tracking-wider text-brand">
+                      {previewItem.brand_name}
+                    </p>
+                  )}
+                  <DialogTitle className="pr-6 font-display text-xl font-bold">
+                    {previewItem.title || "Portfolio Showcase"}
+                  </DialogTitle>
+                  <DialogDescription>
+                    {previewItem.caption ||
+                      [previewItem.format_tag, previewItem.media_type].filter(Boolean).join(" · ") ||
+                      `${c.name}'s portfolio showcase item`}
+                  </DialogDescription>
+                </DialogHeader>
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

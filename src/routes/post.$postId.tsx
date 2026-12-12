@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowLeft,
@@ -29,22 +29,45 @@ import {
 import { RenderCaptionWithMentions, actorRoute } from "@/components/feed-post-card";
 import { Navbar, pageMeta } from "@/components/marketplace";
 import { SocialPlatformLinks } from "@/components/social-icons";
+import { useMarketplaceAuth } from "@/lib/auth";
 import {
   formatPublicTimestamp,
   getPublicFeed,
   getPublicPostDetail,
-  getSessionSavedPosts,
-  isSessionPostSaved,
-  toggleAndPersistPostSave,
   trackPublicPostMetric,
   type PublicSocialPost,
 } from "@/services/social-feed-api";
+
+type FeedFilter = "ALL" | "REEL" | "IMAGE" | "COLLAB" | "SAVED";
+type FeedSort = "recent" | "trending";
 
 type ViewerSearch = {
   filter?: string;
   sort?: string;
   q?: string;
 };
+
+type BackFeedSearch = {
+  filter?: FeedFilter;
+  sort?: FeedSort;
+  q?: string;
+};
+
+const VALID_FILTERS = new Set<FeedFilter>(["ALL", "REEL", "IMAGE", "COLLAB", "SAVED"]);
+
+function toBackFeedSearch(search: ViewerSearch): BackFeedSearch {
+  const out: BackFeedSearch = {};
+  if (search.filter && VALID_FILTERS.has(search.filter as FeedFilter)) {
+    out.filter = search.filter as FeedFilter;
+  }
+  if (search.sort === "recent" || search.sort === "trending") {
+    out.sort = search.sort;
+  }
+  if (search.q) {
+    out.q = search.q;
+  }
+  return out;
+}
 
 export const Route = createFileRoute("/post/$postId")({
   validateSearch: (raw: Record<string, unknown>): ViewerSearch => ({
@@ -100,29 +123,40 @@ function ScrollViewerSlide({
   index,
   total,
   scrollRoot,
+  backFeedSearch,
   onScrolledIntoView,
 }: {
   post: PublicSocialPost;
   isActive: boolean;
   index: number;
   total: number;
-  scrollRoot: HTMLDivElement | null;
+  scrollRoot: HTMLElement | null;
+  backFeedSearch: BackFeedSearch;
   onScrolledIntoView: (postId: string) => void;
 }) {
+  const navigate = useNavigate();
+  const { savedPosts, savedPostIds, toggleSavePost, requireAuth } = useMarketplaceAuth();
   const containerRef = useRef<HTMLDivElement>(null);
   const desktopVideoRef = useRef<HTMLVideoElement>(null);
   const mobileVideoRef = useRef<HTMLVideoElement>(null);
   const [slideIdx, setSlideIdx] = useState(0);
   const [muted, setMuted] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [saved, setSaved] = useState(() => post.is_saved || isSessionPostSaved(post.id));
+  const [mediaFailed, setMediaFailed] = useState(false);
+  const saved = savedPostIds.has(post.id);
+  const matchedSaved = savedPosts.find((p) => p.id === post.id);
   const [savesCount, setSavesCount] = useState(post.saves_count);
+  const displaySavesCount = matchedSaved ? matchedSaved.saves_count : savesCount;
   const [viewsCount, setViewsCount] = useState(post.views_count);
   const [sharesCount, setSharesCount] = useState(post.shares_count);
   const viewTrackedRef = useRef(false);
 
   const slides = post.media_items || [];
   const activeSlide = slides[slideIdx] || slides[0];
+
+  useEffect(() => {
+    setMediaFailed(false);
+  }, [activeSlide?.id]);
   const creatorActor = [post.author, ...post.accepted_collaborators].find(
     (a) => a.role === "CREATOR",
   );
@@ -173,18 +207,23 @@ function ScrollViewerSlide({
   }, [isActive, slideIdx, muted]);
 
   const handleToggleSave = async () => {
-    const optimistic = !saved;
-    setSaved(optimistic);
-    setSavesCount((c) => Math.max(0, c + (optimistic ? 1 : -1)));
-    const { nowSaved, savesCount: confirmedCount } = await toggleAndPersistPostSave(post);
-    setSaved(nowSaved);
-    setSavesCount(confirmedCount);
-    toast.success(nowSaved ? "Post saved to your bookmarks" : "Removed from saved posts");
+    const res = await toggleSavePost(post);
+    if (res) {
+      setSavesCount(res.saves_count);
+    }
+  };
+
+  const handleConnectClick = () => {
+    setDetailsOpen(false);
+    requireAuth("Sign in to connect or hire creators.", () => {
+      void navigate({ to: actorRoute(ctaTarget) });
+    });
   };
 
   const handleShare = async () => {
     if (typeof window === "undefined") return;
     const shareUrl = `${window.location.origin}/post/${post.id}`;
+    let shared = false;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -192,13 +231,27 @@ function ScrollViewerSlide({
           text: post.caption || "Check out this Creator showcase",
           url: shareUrl,
         });
-      } else {
-        await navigator.clipboard?.writeText(shareUrl);
-        toast.success("Post link copied! Opening this link plays this exact post.");
+        shared = true;
       }
-    } catch {
-      await navigator.clipboard?.writeText(shareUrl);
-      toast.success("Post link copied to clipboard!");
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+    }
+    if (!shared) {
+      try {
+        if (navigator.clipboard) {
+          await navigator.clipboard.writeText(shareUrl);
+          toast.success("Post link copied to clipboard!");
+          shared = true;
+        } else {
+          toast.error("Could not copy post link");
+          return;
+        }
+      } catch {
+        toast.error("Could not copy post link");
+        return;
+      }
     }
     const updated = await trackPublicPostMetric(post.id, "share");
     if (updated) setSharesCount(updated.shares_count);
@@ -225,9 +278,7 @@ function ScrollViewerSlide({
               ref={mobileVideoRef}
               key={`mob-${activeSlide.id}`}
               src={
-                activeSlide.thumbnail_url
-                  ? activeSlide.media_url
-                  : `${activeSlide.media_url}#t=0.5`
+                activeSlide.thumbnail_url ? activeSlide.media_url : `${activeSlide.media_url}#t=0.5`
               }
               poster={activeSlide.thumbnail_url || undefined}
               playsInline
@@ -237,12 +288,16 @@ function ScrollViewerSlide({
               onClick={() => toggleVideoPlayPause(mobileVideoRef.current)}
               className="h-full w-full object-contain"
             />
-          ) : (
+          ) : !mediaFailed ? (
             <img
               src={activeSlide.media_url}
               alt={post.caption || "Showcase media"}
+              loading="lazy"
+              onError={() => setMediaFailed(true)}
               className="h-full w-full object-contain"
             />
+          ) : (
+            <div className="text-xs text-white/60">Media unavailable</div>
           )
         ) : (
           <div className="text-xs text-white/60">Media unavailable</div>
@@ -256,8 +311,9 @@ function ScrollViewerSlide({
         <div className="absolute inset-x-3 top-3 z-20 flex items-center justify-between gap-2">
           <Link
             to="/feed"
+            search={backFeedSearch}
             aria-label="Back to Explore Feed"
-            className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md"
           >
             <ArrowLeft className="size-3.5" /> Explore
           </Link>
@@ -307,7 +363,7 @@ function ScrollViewerSlide({
         )}
 
         {/* Mobile Right Vertical Action Rail (Views, Share, Save, Genuine Social Icons, Info) */}
-        <div className="absolute bottom-5 right-2.5 z-20 flex flex-col items-center gap-3 text-white">
+        <div className="absolute bottom-5 right-2.5 z-20 flex max-h-[calc(100%-5.5rem)] flex-col items-center gap-2.5 overflow-y-auto pb-[env(safe-area-inset-bottom)] text-white no-scrollbar sm:gap-3">
           <div className="flex flex-col items-center gap-0.5 text-[11px] font-semibold drop-shadow">
             <span className="grid size-10 place-items-center rounded-full bg-black/45 backdrop-blur-md">
               <Eye className="size-5" />
@@ -336,7 +392,7 @@ function ScrollViewerSlide({
             <span className="grid size-10 place-items-center rounded-full bg-black/45 backdrop-blur-md transition active:scale-95">
               <Bookmark className={`size-5 ${saved ? "fill-brand text-brand" : ""}`} />
             </span>
-            <span>{savesCount}</span>
+            <span>{displaySavesCount}</span>
           </button>
 
           {post.external_links && post.external_links.length > 0 && (
@@ -354,8 +410,8 @@ function ScrollViewerSlide({
         </div>
 
         {/* Mobile Bottom-Left Creator Attribution + Clamped Description + Collaborate CTA */}
-        <div className="absolute bottom-4 left-3 right-16 z-20 space-y-2 text-white">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="absolute bottom-5 left-3 right-16 z-20 space-y-2.5 pb-[env(safe-area-inset-bottom)] text-white">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Link to={actorRoute(post.author)} className="flex min-w-0 items-center gap-2">
               <img
                 src={
@@ -363,6 +419,11 @@ function ScrollViewerSlide({
                   `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`
                 }
                 alt={post.author.display_name}
+                loading="lazy"
+                onError={(e) => {
+                  const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`;
+                  if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                }}
                 className="size-9 shrink-0 rounded-full border border-white/70 object-cover"
               />
               <div className="min-w-0">
@@ -378,12 +439,13 @@ function ScrollViewerSlide({
               </div>
             </Link>
 
-            <Link
-              to={actorRoute(ctaTarget)}
-              className="rounded-md border border-white/40 bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md hover:bg-brand hover:border-brand"
+            <button
+              type="button"
+              onClick={handleConnectClick}
+              className="inline-flex min-h-9 items-center rounded-md border border-white/40 bg-white/15 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md hover:border-brand hover:bg-brand"
             >
               {ctaTarget.role === "CREATOR" ? "Collaborate" : "View Brand"}
-            </Link>
+            </button>
           </div>
 
           {post.caption && (
@@ -423,12 +485,16 @@ function ScrollViewerSlide({
                 preload="metadata"
                 className="h-full max-h-full w-full object-contain"
               />
-            ) : (
+            ) : !mediaFailed ? (
               <img
                 src={activeSlide.media_url}
                 alt={post.caption || "Showcase media"}
+                loading="lazy"
+                onError={() => setMediaFailed(true)}
                 className="h-full max-h-full w-full object-contain"
               />
+            ) : (
+              <div className="text-xs text-white/60">Media unavailable</div>
             )
           ) : (
             <div className="text-xs text-white/60">Media unavailable</div>
@@ -441,7 +507,9 @@ function ScrollViewerSlide({
               </span>
             )}
             <span className="rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-white">
-              {post.post_type}
+              {activeSlide?.media_type === "VIDEO" && post.post_type === "IMAGE"
+                ? "REEL"
+                : post.post_type}
             </span>
           </div>
 
@@ -465,9 +533,15 @@ function ScrollViewerSlide({
               </button>
               <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
                 {slides.map((s, idx) => (
-                  <span
+                  <button
                     key={s.id}
-                    className={`size-2 rounded-full ${idx === slideIdx ? "bg-white" : "bg-white/40"}`}
+                    type="button"
+                    aria-label={`Go to slide ${idx + 1} of ${slides.length}`}
+                    aria-current={idx === slideIdx || undefined}
+                    onClick={() => setSlideIdx(idx)}
+                    className={`size-2 rounded-full transition ${
+                      idx === slideIdx ? "bg-white scale-110" : "bg-white/40 hover:bg-white/75"
+                    }`}
                   />
                 ))}
               </div>
@@ -528,7 +602,10 @@ function ScrollViewerSlide({
                 </div>
 
                 <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                  <span>@{post.author.handle || post.author.role.toLowerCase()}</span>
+                  <span>
+                    @{post.author.handle || post.author.role.toLowerCase()}
+                    {post.accepted_collaborators.map((c) => (c.handle ? ` × @${c.handle}` : ""))}
+                  </span>
                   {post.created_at && (
                     <span className="inline-flex items-center gap-1">
                       <Clock className="size-3" /> {formatPublicTimestamp(post.created_at)}
@@ -585,12 +662,10 @@ function ScrollViewerSlide({
 
               {/* Quick Collaborate & Profile CTAs */}
               <div className="flex flex-wrap gap-2 pt-2">
-                <Button size="sm" asChild>
-                  <Link to={actorRoute(ctaTarget)}>
-                    {ctaTarget.role === "CREATOR"
-                      ? "Collaborate / Hire"
-                      : `View ${ctaTarget.display_name}`}
-                  </Link>
+                <Button size="sm" onClick={handleConnectClick}>
+                  {ctaTarget.role === "CREATOR"
+                    ? "Collaborate / Hire"
+                    : `View ${ctaTarget.display_name}`}
                 </Button>
                 {ctaTarget.user_id !== post.author.user_id && (
                   <Button size="sm" variant="outline" asChild>
@@ -629,7 +704,7 @@ function ScrollViewerSlide({
                 onClick={() => void handleToggleSave()}
               >
                 <Bookmark className={`size-4 ${saved ? "fill-current" : ""}`} />
-                {saved ? "Saved" : "Save"} ({savesCount})
+                {saved ? "Saved" : "Save"} ({displaySavesCount})
               </Button>
             </div>
           </div>
@@ -640,7 +715,7 @@ function ScrollViewerSlide({
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 font-display text-lg">
+            <DialogTitle className="flex flex-wrap items-center gap-2 pr-6 font-display text-lg">
               <span>{post.author.display_name}</span>
               {post.author.verified && <BadgeCheck className="size-4 text-brand" />}
               {post.accepted_collaborators.length > 0 && (
@@ -699,14 +774,12 @@ function ScrollViewerSlide({
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span>{viewsCount} views</span>
                 <span>{sharesCount} shares</span>
-                <span>{savesCount} saves</span>
+                <span>{displaySavesCount} saves</span>
               </div>
-              <Button size="sm" asChild>
-                <Link to={actorRoute(ctaTarget)}>
-                  {ctaTarget.role === "CREATOR"
-                    ? "Collaborate / Hire"
-                    : `View ${ctaTarget.display_name}`}
-                </Link>
+              <Button size="sm" onClick={handleConnectClick}>
+                {ctaTarget.role === "CREATOR"
+                  ? "Collaborate / Hire"
+                  : `View ${ctaTarget.display_name}`}
               </Button>
             </div>
           </div>
@@ -732,33 +805,48 @@ function buildFeedQuery(
 
 function ScrollFeedPostViewerPage() {
   const initialPost = Route.useLoaderData();
+  const { savedPosts, isAuthenticated } = useMarketplaceAuth();
+  const savedPostsRef = useRef(savedPosts);
+  savedPostsRef.current = savedPosts;
   const search = Route.useSearch();
+  const filterVal = search.filter;
+  const sortVal = search.sort;
+  const queryVal = search.q;
+  const backFeedSearch = toBackFeedSearch(search);
+
   const [feedQueue, setFeedQueue] = useState<PublicSocialPost[]>([initialPost]);
   const [activePostId, setActivePostId] = useState<string>(initialPost.id);
   const [hasNext, setHasNext] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [scrollRootEl, setScrollRootEl] = useState<HTMLDivElement | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState(false);
+  const [scrollRootEl, setScrollRootEl] = useState<HTMLElement | null>(null);
+  const activePostIdRef = useRef<string>(initialPost.id);
+  const loadedInitialIdRef = useRef<string>(initialPost.id);
   const nextPageRef = useRef(2);
   const loadingMoreRef = useRef(false);
+  const wheelLockUntilRef = useRef(0);
 
-  // Reset queue cleanly when route param postId changes via navigation
+  // Reset queue only on genuine navigation to a different root postId
   useEffect(() => {
+    if (loadedInitialIdRef.current === initialPost.id) return;
+    loadedInitialIdRef.current = initialPost.id;
+    activePostIdRef.current = initialPost.id;
     setFeedQueue([initialPost]);
     setActivePostId(initialPost.id);
     setHasNext(false);
     setLoadingMore(false);
+    setLoadMoreError(false);
     nextPageRef.current = 2;
     loadingMoreRef.current = false;
     scrollRootEl?.scrollTo({ top: 0 });
   }, [initialPost, scrollRootEl]);
 
-  // Preload first page of matching feed posts so scrolling starts immediately
+  // Preload first page of matching feed posts cleanly using primitive query deps
   useEffect(() => {
     let active = true;
     const loadQueue = async () => {
-      if (search.filter === "SAVED") {
-        const saved = getSessionSavedPosts();
-        const rest = saved.filter((p) => p.id !== initialPost.id);
+      if (filterVal === "SAVED") {
+        const rest = savedPostsRef.current.filter((p) => p.id !== initialPost.id);
         if (active) {
           setFeedQueue([initialPost, ...rest]);
           setHasNext(false);
@@ -766,28 +854,33 @@ function ScrollFeedPostViewerPage() {
         return;
       }
       try {
-        const res = await getPublicFeed(buildFeedQuery(search, 1));
+        const res = await getPublicFeed(
+          buildFeedQuery({ filter: filterVal, sort: sortVal, q: queryVal }, 1),
+        );
         if (!active) return;
         const others = (res.results || []).filter((p) => p.id !== initialPost.id);
         setFeedQueue([initialPost, ...others]);
         setHasNext(Boolean(res.next));
         nextPageRef.current = 2;
       } catch {
-        // Initial post remains viewable even if feed fetch fails
+        // Initial post remains cleanly viewable even if feed fetch fails
       }
     };
     void loadQueue();
     return () => {
       active = false;
     };
-  }, [initialPost, search]);
+  }, [initialPost, filterVal, sortVal, queryVal, isAuthenticated]);
 
   const loadNextPage = useCallback(async () => {
-    if (search.filter === "SAVED" || !hasNext || loadingMoreRef.current) return;
+    if (filterVal === "SAVED" || !hasNext || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
+    setLoadMoreError(false);
     try {
-      const res = await getPublicFeed(buildFeedQuery(search, nextPageRef.current));
+      const res = await getPublicFeed(
+        buildFeedQuery({ filter: filterVal, sort: sortVal, q: queryVal }, nextPageRef.current),
+      );
       nextPageRef.current += 1;
       setHasNext(Boolean(res.next));
       const incoming = res.results || [];
@@ -799,19 +892,22 @@ function ScrollFeedPostViewerPage() {
         });
       }
     } catch {
-      // Preserve loaded queue on transient error
+      setLoadMoreError(true);
+      toast.error("Couldn't load more posts.");
     } finally {
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [hasNext, search]);
+  }, [hasNext, filterVal, sortVal, queryVal]);
 
   const handleScrolledIntoView = useCallback((postId: string) => {
+    activePostIdRef.current = postId;
     setActivePostId(postId);
     if (typeof window !== "undefined") {
       const targetPath = `/post/${postId}${window.location.search}`;
       if (window.location.pathname !== `/post/${postId}`) {
-        window.history.replaceState(null, "", targetPath);
+        // Bypass TanStack History's patched replaceState to keep URL synced without resetting Route.loader
+        History.prototype.replaceState.call(window.history, window.history.state, "", targetPath);
       }
     }
   }, []);
@@ -823,23 +919,50 @@ function ScrollFeedPostViewerPage() {
 
   // Preload subsequent feed pages when approaching queue tail
   useEffect(() => {
-    if (hasNext && currentIdx >= Math.max(0, feedQueue.length - 3)) {
+    if (hasNext && !loadMoreError && currentIdx >= Math.max(0, feedQueue.length - 3)) {
       void loadNextPage();
     }
-  }, [currentIdx, feedQueue.length, hasNext, loadNextPage]);
+  }, [currentIdx, feedQueue.length, hasNext, loadMoreError, loadNextPage]);
+
+  const scrollToIndex = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.max(0, Math.min(feedQueue.length - 1, targetIdx));
+      const targetPost = feedQueue[clamped];
+      if (!targetPost || !scrollRootEl) return;
+      const el = document.getElementById(`feed-post-${targetPost.id}`);
+      if (el) {
+        scrollRootEl.scrollTo({ top: el.offsetTop, behavior: "smooth" });
+      }
+    },
+    [feedQueue, scrollRootEl],
+  );
 
   const scrollToOffset = useCallback(
     (delta: number) => {
-      const next = feedQueue[currentIdx + delta];
-      if (!next) return;
-      const el = document.getElementById(`feed-post-${next.id}`);
-      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const liveIdx = Math.max(
+        0,
+        feedQueue.findIndex((p) => p.id === activePostIdRef.current),
+      );
+      scrollToIndex(liveIdx + delta);
     },
-    [feedQueue, currentIdx],
+    [feedQueue, scrollToIndex],
   );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) {
+        return;
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
         scrollToOffset(1);
@@ -852,6 +975,37 @@ function ScrollFeedPostViewerPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [scrollToOffset]);
 
+  // Discrete 1-reel-per-gesture wheel controller on desktop so gentle wheel ticks never snap back
+  useEffect(() => {
+    const root = scrollRootEl;
+    if (!root) return;
+
+    const onWheel = (e: WheelEvent) => {
+      if (window.innerWidth < 1024) return;
+      // Preserve inner scrolling inside long right-side metadata columns or open modals
+      const target = e.target as HTMLElement | null;
+      const scrollableAside = target?.closest("aside .overflow-y-auto") as HTMLElement | null;
+      if (scrollableAside && scrollableAside.scrollHeight > scrollableAside.clientHeight + 4) {
+        const atTop = scrollableAside.scrollTop <= 0 && e.deltaY < 0;
+        const atBottom =
+          scrollableAside.scrollTop + scrollableAside.clientHeight >=
+            scrollableAside.scrollHeight - 2 && e.deltaY > 0;
+        if (!atTop && !atBottom) return;
+      }
+
+      if (Math.abs(e.deltaY) < 12) return;
+      e.preventDefault();
+
+      const now = Date.now();
+      if (now < wheelLockUntilRef.current) return;
+      wheelLockUntilRef.current = now + 420;
+      scrollToOffset(e.deltaY > 0 ? 1 : -1);
+    };
+
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
+  }, [scrollRootEl, scrollToOffset]);
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">
       <Navbar />
@@ -859,14 +1013,14 @@ function ScrollFeedPostViewerPage() {
       {/* Desktop Sub-Header Controls (hidden on mobile fullscreen Reels mode) */}
       <div className="page-shell hidden shrink-0 items-center justify-between gap-3 py-2.5 lg:flex">
         <Button variant="ghost" size="sm" asChild>
-          <Link to="/feed">
+          <Link to="/feed" search={backFeedSearch}>
             <ArrowLeft className="size-4" /> Back to Explore Feed
           </Link>
         </Button>
 
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span>
-            Post {currentIdx + 1} of {feedQueue.length} · Scroll down for next
+            Post {currentIdx + 1} of {feedQueue.length} · Scroll or use ↑ ↓
           </span>
           <Button
             size="icon"
@@ -891,10 +1045,11 @@ function ScrollFeedPostViewerPage() {
         </div>
       </div>
 
-      {/* Snap-Scroll Reels & Showcase Container (scrollbar visually hidden, full viewport height) */}
-      <div
+      {/* Snap-Scroll Reels & Showcase Container (touch snap on mobile, discrete wheel on desktop) */}
+      <main
+        id="main-content"
         ref={setScrollRootEl}
-        className="flex-1 min-h-0 snap-y snap-mandatory overflow-y-auto no-scrollbar"
+        className="relative flex-1 min-h-0 snap-y snap-mandatory overflow-y-auto no-scrollbar lg:snap-none"
       >
         {feedQueue.map((post, idx) => (
           <ScrollViewerSlide
@@ -903,6 +1058,7 @@ function ScrollFeedPostViewerPage() {
             index={idx}
             total={feedQueue.length}
             scrollRoot={scrollRootEl}
+            backFeedSearch={backFeedSearch}
             isActive={post.id === activePostId}
             onScrolledIntoView={handleScrolledIntoView}
           />
@@ -912,7 +1068,30 @@ function ScrollFeedPostViewerPage() {
             Loading more showcase posts...
           </p>
         )}
-      </div>
+        {!loadingMore && loadMoreError && hasNext && (
+          <div className="flex flex-col items-center justify-center gap-2 py-6 text-center text-xs text-muted-foreground">
+            <span>Could not load more posts.</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => void loadNextPage()}>
+              Retry loading more
+            </Button>
+          </div>
+        )}
+        {!loadingMore && !hasNext && feedQueue.length > 0 && (
+          <div className="flex flex-col items-center justify-center gap-2 py-6 text-center text-xs text-muted-foreground">
+            <span>You&apos;ve reached the end of this showcase ({feedQueue.length} posts)</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => scrollToIndex(0)}>
+                Back to Top
+              </Button>
+              <Button size="sm" asChild>
+                <Link to="/feed" search={backFeedSearch}>
+                  Explore Full Feed
+                </Link>
+              </Button>
+            </div>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

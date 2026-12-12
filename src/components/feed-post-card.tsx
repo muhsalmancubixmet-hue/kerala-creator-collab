@@ -23,11 +23,10 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useMarketplaceAuth } from "@/lib/auth";
 import { SocialPlatformLinks } from "@/components/social-icons";
 import {
   formatPublicTimestamp,
-  isSessionPostSaved,
-  toggleAndPersistPostSave,
   trackPublicPostMetric,
   type PublicActorCard,
   type PublicSocialPost,
@@ -99,6 +98,7 @@ export function ExploreGridTile({
   const firstSlide = post.media_items?.[0];
   const isVideo = firstSlide?.media_type === "VIDEO";
   const isCarousel = (post.media_items?.length || 0) > 1;
+  const [imgFailed, setImgFailed] = useState(false);
 
   return (
     <Link
@@ -109,11 +109,12 @@ export function ExploreGridTile({
     >
       {firstSlide ? (
         isVideo ? (
-          firstSlide.thumbnail_url ? (
+          firstSlide.thumbnail_url && !imgFailed ? (
             <img
               src={firstSlide.thumbnail_url}
               alt={post.caption || "Reel thumbnail"}
               loading="lazy"
+              onError={() => setImgFailed(true)}
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
             />
           ) : (
@@ -125,13 +126,18 @@ export function ExploreGridTile({
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
             />
           )
-        ) : (
+        ) : !imgFailed ? (
           <img
             src={firstSlide.media_url}
             alt={post.caption || "Explore showcase"}
             loading="lazy"
+            onError={() => setImgFailed(true)}
             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
           />
+        ) : (
+          <div className="grid h-full place-items-center text-xs text-white/60">
+            Preview unavailable
+          </div>
         )
       ) : (
         <div className="grid h-full place-items-center text-xs text-white/60">No media</div>
@@ -141,7 +147,7 @@ export function ExploreGridTile({
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20" />
 
       {/* Top badges: Collab pill & Video/Carousel icon */}
-      <div className="absolute inset-x-2.5 top-2.5 flex items-center justify-between gap-1">
+      <div className="absolute inset-x-1.5 top-1.5 flex items-center justify-between gap-1 sm:inset-x-2.5 sm:top-2.5">
         <div>
           {post.accepted_collaborators?.length > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-brand/95 px-2 py-0.5 text-[10px] font-bold text-white shadow">
@@ -149,23 +155,30 @@ export function ExploreGridTile({
             </span>
           )}
         </div>
-        <div className="grid size-7 place-items-center rounded-full bg-black/55 text-white backdrop-blur-xs">
-          {isVideo ? <Play className="size-3.5 fill-current" /> : isCarousel ? <Layers className="size-3.5" /> : null}
-        </div>
+        {(isVideo || isCarousel) && (
+          <div className="grid size-7 place-items-center rounded-full bg-black/55 text-white backdrop-blur-xs">
+            {isVideo ? <Play className="size-3.5 fill-current" /> : <Layers className="size-3.5" />}
+          </div>
+        )}
       </div>
 
       {/* Bottom Compact Attribution & Hover Stats */}
-      <div className="absolute inset-x-0 bottom-0 p-2.5 text-white">
-        <p className="truncate text-xs font-bold leading-tight drop-shadow">
-          @{post.author.handle || post.author.display_name}
+      <div className="absolute inset-x-0 bottom-0 p-1.5 text-white sm:p-2.5">
+        <p
+          className="truncate text-xs font-bold leading-tight drop-shadow"
+          title={`@${post.author.handle || post.author.display_name}${post.accepted_collaborators?.length > 0 ? ` × @${post.accepted_collaborators[0]?.handle || post.accepted_collaborators[0]?.display_name}` : ""}`}
+        >
+          {post.author.display_name || `@${post.author.handle}`}
           {post.accepted_collaborators?.length > 0 && (
-            <span className="text-brand-soft">
+            <span className="text-white/90">
               {" "}
-              × @{post.accepted_collaborators[0]?.handle || post.accepted_collaborators[0]?.display_name}
+              ×{" "}
+              {post.accepted_collaborators[0]?.display_name ||
+                `@${post.accepted_collaborators[0]?.handle}`}
             </span>
           )}
         </p>
-        <div className="mt-1 flex items-center gap-3 text-[11px] text-white/85">
+        <div className="mt-1 flex items-center gap-1.5 text-[10px] text-white/85 sm:gap-3 sm:text-[11px]">
           <span className="inline-flex items-center gap-1">
             <Eye className="size-3" /> {post.views_count}
           </span>
@@ -188,16 +201,26 @@ export function FeedPostCard({
   post: PublicSocialPost;
   onSaveChanged?: (() => void) | undefined;
 }) {
+  const { isAuthenticated, savedPostIds, toggleSavePost } = useMarketplaceAuth();
   const [slideIdx, setSlideIdx] = useState(0);
-  const [saved, setSaved] = useState(() => post.is_saved || isSessionPostSaved(post.id));
+  const [saved, setSaved] = useState(() => post.is_saved || savedPostIds.has(post.id));
   const [savesCount, setSavesCount] = useState(post.saves_count);
   const [viewsCount, setViewsCount] = useState(post.views_count);
   const [sharesCount, setSharesCount] = useState(post.shares_count);
+  const [mediaFailed, setMediaFailed] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewTrackedRef = useRef(false);
 
+  useEffect(() => {
+    setSaved(isAuthenticated ? savedPostIds.has(post.id) || post.is_saved : false);
+  }, [isAuthenticated, savedPostIds, post.id, post.is_saved]);
+
   const slides = post.media_items || [];
   const activeSlide = slides[slideIdx] || slides[0];
+
+  useEffect(() => {
+    setMediaFailed(false);
+  }, [activeSlide?.id]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -223,24 +246,28 @@ export function FeedPostCard({
   }, [post.id, slideIdx]);
 
   const handleToggleSave = async () => {
-    const optimistic = !saved;
-    setSaved(optimistic);
-    setSavesCount((c) => Math.max(0, c + (optimistic ? 1 : -1)));
-    const { nowSaved, savesCount: confirmedCount } = await toggleAndPersistPostSave(post);
-    setSaved(nowSaved);
-    setSavesCount(confirmedCount);
-    toast.success(nowSaved ? "Post saved to your bookmarks" : "Removed from saved posts");
+    const res = await toggleSavePost(post);
+    if (!res) return;
+    setSaved(res.is_saved);
+    setSavesCount(res.saves_count);
     onSaveChanged?.();
   };
 
   const handleShare = async () => {
-    if (typeof window !== "undefined") {
-      const shareUrl = `${window.location.origin}/post/${post.id}`;
-      void navigator.clipboard?.writeText(shareUrl);
-      toast.success("Post link copied to clipboard!");
-      const updated = await trackPublicPostMetric(post.id, "share");
-      if (updated) setSharesCount(updated.shares_count);
-      else setSharesCount((s) => s + 1);
+    if (typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}/post/${post.id}`;
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success("Post link copied to clipboard!");
+        const updated = await trackPublicPostMetric(post.id, "share");
+        if (updated) setSharesCount(updated.shares_count);
+        else setSharesCount((s) => s + 1);
+      } else {
+        toast.error("Could not copy post link");
+      }
+    } catch {
+      toast.error("Could not copy post link");
     }
   };
 
@@ -256,6 +283,11 @@ export function FeedPostCard({
                   `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`
                 }
                 alt={post.author.display_name}
+                loading="lazy"
+                onError={(e) => {
+                  const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(post.author.display_name)}`;
+                  if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                }}
                 className="size-8 rounded-full border-2 border-background object-cover"
               />
             </Link>
@@ -267,6 +299,11 @@ export function FeedPostCard({
                     `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(collab.display_name)}`
                   }
                   alt={collab.display_name}
+                  loading="lazy"
+                  onError={(e) => {
+                    const fallback = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(collab.display_name)}`;
+                    if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                  }}
                   className="size-8 rounded-full border-2 border-background object-cover"
                 />
               </Link>
@@ -283,9 +320,9 @@ export function FeedPostCard({
                 <>
                   <span className="text-muted-foreground">×</span>
                   {post.accepted_collaborators.map((collab, i) => (
-                    <span key={collab.user_id} className="inline-flex items-center gap-0.5">
+                    <span key={collab.user_id} className="inline-flex max-w-full items-center gap-0.5">
                       {i > 0 && ", "}
-                      <Link to={actorRoute(collab)} className="text-brand hover:underline">
+                      <Link to={actorRoute(collab)} className="max-w-full truncate text-brand hover:underline">
                         {collab.display_name}
                       </Link>
                       {collab.verified && <BadgeCheck className="size-3.5 shrink-0 text-brand" />}
@@ -295,7 +332,7 @@ export function FeedPostCard({
               )}
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-              <span>@{post.author.handle || post.author.role.toLowerCase()}</span>
+              <span className="break-all">@{post.author.handle || post.author.role.toLowerCase()}</span>
               {post.created_at && <span>· {formatPublicTimestamp(post.created_at)}</span>}
               {post.location_name && (
                 <span className="inline-flex items-center gap-0.5">
@@ -310,6 +347,7 @@ export function FeedPostCard({
           to="/post/$postId"
           params={{ postId: post.id }}
           title="Open in scroll viewer"
+          aria-label={`Open ${post.author.display_name || "creator"}'s post in scroll viewer`}
           className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
           <ExternalLink className="size-3.5" />
@@ -323,9 +361,7 @@ export function FeedPostCard({
               ref={videoRef}
               key={activeSlide.id}
               src={
-                activeSlide.thumbnail_url
-                  ? activeSlide.media_url
-                  : `${activeSlide.media_url}#t=0.5`
+                activeSlide.thumbnail_url ? activeSlide.media_url : `${activeSlide.media_url}#t=0.5`
               }
               poster={activeSlide.thumbnail_url || undefined}
               controls
@@ -335,16 +371,23 @@ export function FeedPostCard({
               preload="metadata"
               className="h-full w-full object-cover"
             />
-          ) : (
+          ) : !mediaFailed ? (
             <img
               src={activeSlide.media_url}
               alt={post.caption || "Showcase post"}
               loading="lazy"
+              onError={() => setMediaFailed(true)}
               className="h-full w-full object-cover"
             />
+          ) : (
+            <div className="grid h-full place-items-center text-xs text-white/60">
+              Media unavailable
+            </div>
           )
         ) : (
-          <div className="grid h-full place-items-center text-xs text-white/60">Media unavailable</div>
+          <div className="grid h-full place-items-center text-xs text-white/60">
+            Media unavailable
+          </div>
         )}
 
         <div className="pointer-events-none absolute left-2.5 top-2.5 flex gap-1.5">
@@ -376,11 +419,17 @@ export function FeedPostCard({
             >
               <ChevronRight className="size-4" />
             </button>
-            <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1">
+            <div className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1.5">
               {slides.map((s, idx) => (
-                <span
+                <button
                   key={s.id}
-                  className={`size-1.5 rounded-full ${idx === slideIdx ? "bg-white" : "bg-white/40"}`}
+                  type="button"
+                  aria-label={`Go to slide ${idx + 1} of ${slides.length}`}
+                  aria-current={idx === slideIdx || undefined}
+                  onClick={() => setSlideIdx(idx)}
+                  className={`size-2 rounded-full transition ${
+                    idx === slideIdx ? "bg-white scale-110" : "bg-white/45 hover:bg-white/75"
+                  }`}
                 />
               ))}
             </div>
@@ -405,7 +454,7 @@ export function FeedPostCard({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Eye className="size-3.5" /> {viewsCount} views
           </span>
